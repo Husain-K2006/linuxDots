@@ -483,16 +483,16 @@
    "resizable": false
   }
  ],
- "background": {
-  "image": "backgrounds/wallpaper-blur.jpg",
-  "fit": "cover"
- },
+ "background": "#00000000",
+ "window_blur": true,
  "theme": {
   "light": "paper",
   "dark": "bettr"
  },
  "colors": {
-  "chrome": "#12121ad6"
+  "background": "#00000000",
+  "canvas": "#00000000",
+  "chrome": "#1a1b26d9"
  },
  "terminal_padding": [
   8,
