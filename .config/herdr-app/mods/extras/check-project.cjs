@@ -106,6 +106,7 @@ const mergeCustomKeys = new Function(`${fnMatch[0].replace(/^export /, "")}\nret
 const winBase = JSON.stringify({
   global: { "ctrl-shift-t": "tab.new", "alt-1": "space.select:1" },
   terminal: { "ctrl-shift-c": "terminal.copy", "ctrl-f": "terminal.search" },
+  "layout:focus": { "ctrl-alt-b": "t3-tabs.sidebar" },
 });
 const customText = fs.readFileSync(path.join(__dirname, "..", "..", "keys.custom.json"), "utf8");
 const merged = mergeCustomKeys(winBase, customText);
@@ -117,6 +118,7 @@ assert.equal(parsedKeys.global["ctrl-f"], "extras.project");
 assert.equal(parsedKeys.global["ctrl-a p"], "layout.toggle:sidebar");
 assert.equal(parsedKeys.global["ctrl-a ["], "extras.copymode");
 assert.equal(parsedKeys.global["ctrl-a m"], "extras.machine");
+assert.equal(parsedKeys.global["ctrl-a alt-1"], "extras.space-1", "global ctrl-a alt-1 is per-machine");
 assert.equal(parsedKeys.global["alt-f4"], "window.close");
 // Windows GPUI reports Alt+Shift+1 as `alt-!` (shift stripped), so `alt-shift-1` alone never matches there.
 assert.equal(parsedKeys.global["alt-!"], "extras.agent-1", "Windows spelling of alt-shift-1");
@@ -125,7 +127,10 @@ assert.equal(parsedKeys.global["alt-shift-1"], "extras.agent-1", "keeps alt-shif
 assert.equal("ctrl-f" in parsedKeys.terminal, false, "removes shadowed terminal binding");
 assert.equal(parsedKeys.terminal["ctrl-shift-c"], "terminal.copy");
 assert.equal(parsedKeys.terminal["ctrl-a ctrl-a"], "send:\u0001");
-assert.equal(parsedKeys["layout:focus"]["ctrl-alt-b"], "t3-tabs.sidebar");
+assert.equal("layout:focus" in parsedKeys, false, "prunes stale layout:focus section");
+assert.equal(parsedKeys["layout:t3"]["ctrl-alt-b"], "t3-tabs.sidebar");
+assert.equal(parsedKeys["layout:t3"]["ctrl-a alt-1"], "extras.space-1");
+assert.equal(parsedKeys["layout:t3"]["ctrl-alt-!"], "t3-tabs.space:1");
 assert.ok(parsedKeys["mod:extras"]);
 assert.equal(mergeCustomKeys(merged, customText), null, "idempotent: no write when already synced");
 assert.equal(mergeCustomKeys(null, customText), null, "skips if base keys.json not created yet");

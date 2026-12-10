@@ -2197,7 +2197,7 @@ async function checkInbox() {
     cx.spawn = spawn;
     // Husain's footer also starts its usage watcher (t3-chrome usage.js): two loops that read files, not commands.
     assert.equal(jobs.length, 3, "only the keys copy listens, beside the footer's usage watcher");
-    assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(path.join(modRoot, "..", "keys.json"), "utf8"))["layout:focus"]).filter(a => /^t3-(chrome|inbox)\./.test(a)), [], "a key's command goes to the mod that always shows: another's would miss it, or toast");
+    assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(path.join(modRoot, "..", "keys.json"), "utf8"))["layout:t3"]).filter(a => /^t3-(chrome|inbox)\./.test(a)), [], "a key's command goes to the mod that always shows: another's would miss it, or toast");
     f.slots.lists = { id: "sidebar-lists", active: "inbox" };
     const press = async (command, rows) => {
       f.state["t3-inbox.rows"] = rows; f.state["t3-agents.rows"] = rows; f.calls.length = 0; f.commands.push(command);

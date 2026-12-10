@@ -99,6 +99,10 @@ export function mergeCustomKeys(baseText, customText) {
       }
     }
   }
+  if ("layout:focus" in base && "layout:t3" in custom && !("layout:focus" in custom)) {
+    delete base["layout:focus"];
+    changed = true;
+  }
   return changed ? JSON.stringify(base, null, 2) + "\n" : null;
 }
 
