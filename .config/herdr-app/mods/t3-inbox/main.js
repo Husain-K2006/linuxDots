@@ -282,7 +282,7 @@ export default class Inbox extends View {
     const now = Date.now();
     const runs = withKeyboardFocus(agents()), all = terminals(), ps = panes(), sp = spaces(), f = focused();
     // `pane:<id>` is a mod card's address, in t3-inbox.rows too. Docked alone, keep the original one-card-per-agentless-tab rule.
-    // Home's mod is no one's work, whatever it reports (docs/adr/0005).
+    // Home's mod is no one's work, whatever it reports.
     const homeSpace = shared(KEY.home), withHome = props()?.home, modPanes = new Map();
     for (const p of ps) if (p.mod) { const xs = modPanes.get(p.tab); if (xs) xs.push(p); else modPanes.set(p.tab, [p]); }
     const every = [...runs, ...sp.filter((s) => s.id !== homeSpace).flatMap((s) => s.tabs.flatMap((c) => {
@@ -332,8 +332,8 @@ export default class Inbox extends View {
     const pins = prunePins(all);
     const wake = (a, cx) => this.setLabel("snoozed", a.address, "", cx);
     // A snooze ends on a failure in its tree (a program's error doesn't stay said), a new turn in view (the person gave
-    // it work), or, with the Inbox selected (docs/adr/0002), being looked at once it has woken. In the layout, t3-tabs handles
-    // failure and new-turn clearing (ADR 0002 & 0003); here only woke-on-view runs, and standalone keeps all three.
+    // it work), or, with the Inbox selected, being looked at once it has woken. In the layout, t3-tabs handles
+    // failure and new-turn clearing; here only woke-on-view runs, and standalone keeps all three.
     const failed = (a) => term.get(a.address)?.status === "error" || descendants(all, a.address).some((k) => k.status === "error");
     for (const a of every) {
       const until = napUntil(a);
@@ -370,7 +370,7 @@ export default class Inbox extends View {
     return { now, all, ps, sp, f, every, inView, inboxMode, scope, term, pins, wake, facts, ...fields, ...sections };
   }
 
-  // `cards` lead the rows, and say how many: the tab bar's Settle goes on to the next of them (t3.settings).
+  // `cards` lead the rows, and say how many: the tab bar's Settle goes on to the next of them (the layout's after_away option).
   publishRows(inboxMode, cards, rest, view, ordered) {
     if (!inboxMode) { this.agentOrder = null; return; }
     const drawn = { order: [...cards, ...rest].map((a) => a.address), view, cards: cards.length };

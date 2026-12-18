@@ -5,6 +5,40 @@
   "version": "0.1.10"
  },
  "type": "row",
+ "options": {
+  "after_away": {
+   "kind": "choice",
+   "label": "After putting away",
+   "description": "Where you land after settling, snoozing or dragging away the agent in view.",
+   "default": "home",
+   "choices": [
+    {
+     "value": "home",
+     "label": "Home"
+    },
+    {
+     "value": "next",
+     "label": "Next card"
+    }
+   ]
+  },
+  "home": {
+   "kind": "choice",
+   "label": "Home shows",
+   "description": "Show the Home page or open a terminal in your home folder.",
+   "default": "t3-home",
+   "choices": [
+    {
+     "value": "t3-home",
+     "label": "Default"
+    },
+    {
+     "value": "terminal",
+     "label": "Terminal"
+    }
+   ]
+  }
+ },
  "children": [
   {
    "id": "sidebar",
@@ -151,7 +185,15 @@
          },
          "radius": 8,
          "gap": 8,
-         "lone": true
+         "lone": true,
+         "header": {
+          "content": {
+           "mod": "t3-pane"
+          },
+          "reveal": "always",
+          "height": 28,
+          "position": "top"
+         }
         }
        }
       },

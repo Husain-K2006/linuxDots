@@ -51,7 +51,7 @@ function lineOf(node, text) {
 }
 
 function fixture() {
-  /** @type {any} */ const f = { watches: [], tick() { for (const w of [...f.watches]) if (!w.cancelled) w.fn(cx); }, pointer: { x: 0, y: 0 }, active: true, now: 1000, rows: [], terms: [], order: [], calls: [], jobs: [], timers: [], data: new Map(), pins: [], mode: "inbox", notifications: [], state: {}, labelled: [], writes: [], orderWrites: 0 };
+  /** @type {any} */ const f = { watches: [], tick() { for (const w of [...f.watches]) if (!w.cancelled) w.fn(cx); }, pointer: { x: 0, y: 0 }, active: true, now: 1000, rows: [], terms: [], order: [], calls: [], jobs: [], timers: [], data: new Map(), pins: [], mode: "inbox", notifications: [], state: {}, options: {}, labelled: [], writes: [], orderWrites: 0 };
   let receive;
   // The real Date, with its clock at f.now.
   /** @type {any} */ const FakeDate = function (...args) { return args.length ? new Date(...args) : new Date(f.now); };
@@ -94,6 +94,7 @@ function fixture() {
     focused: () => { const a = f.rows.find((x) => x.focused)?.address ?? null; return { agent: a, terminal: a }; }, // what has the keyboard: the lists read it, not agents().focused
     theme: () => ({}), settings: () => ({}), props: () => ({}),
     layout: () => ({ id: "sidebar", hidden: f.hidden, children: [{ id: "sidebar-lists", active: f.mode }] }),
+    layoutOptions: () => f.options,
     shared: (k) => k === "t3.pins" ? f.pins : f.state[k] ?? null,
     setShared: (k, v) => { f.writes.push(k); if (k === "t3.pins") f.pins = Array.from(v); else f.state[k] = v; },
     setAgentOrder: (xs) => { f.orderWrites++; f.order = Array.from(xs); },
@@ -1635,13 +1636,13 @@ test("with a Home, Settle and Snooze on the agent in view land there, not on the
 test("with a Home and Next card chosen, putting away the agent in view opens the next card, and Home once none is left", () => {
   for (const put of ["settle", "snooze"]) {
     const f = fixture(), a = f.add("A", "idle", 300); f.add("B", "idle", 200);
-    f.state["t3-tabs.home"] = "home"; f.context.props = () => ({ home: "t3-tabs.home" }); f.state["t3.settings"] = { afterAway: "next" };
+    f.state["t3-tabs.home"] = "home"; f.context.props = () => ({ home: "t3-tabs.home" }); f.options.after_away = "next";
     a.focused = true; f.render(); f.calls.length = 0;
     if (put === "settle") f.settle(); else f.mod.customSnooze(`A:${Date.now() + 3600000}`, f.cx);
     assert.deepEqual(plain(f.calls), [["agent.focus", { terminal: "B" }]], put);
   }
   const s = fixture(), b = s.add("A", "idle", 300);
-  s.state["t3-tabs.home"] = "home"; s.context.props = () => ({ home: "t3-tabs.home" }); s.state["t3.settings"] = { afterAway: "next" };
+  s.state["t3-tabs.home"] = "home"; s.context.props = () => ({ home: "t3-tabs.home" }); s.options.after_away = "next";
   b.focused = true; s.render(); s.calls.length = 0;
   s.settle();
   assert.deepEqual(plain(s.calls), [["t3-tabs.home"]], "the last card: Home");
@@ -2754,7 +2755,7 @@ test("1000ms timer skips compute in Lists mode, clears agentOrder, and gates clo
   assert.equal(f.mod.agentOrder, null, "Lists mode clears agentOrder");
   assert.equal(f.notified, false, "Lists mode does not notify for clockAt");
 
-  // In Inbox mode while sidebar hidden: runs compute(cx) (ADR 0003), skips clockAt notify.
+  // In Inbox mode while sidebar hidden: runs compute(cx), skips clockAt notify.
   f.mode = "inbox";
   f.hidden = true;
   tick1s(4000);

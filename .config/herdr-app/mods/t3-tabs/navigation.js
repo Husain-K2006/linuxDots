@@ -6,7 +6,7 @@ import { sidebarParts } from "./sidebar.js";
 import { agentStep } from "./agent-step.js";
 import { newTab, placeOf } from "./project.js";
 import { rememberProjects } from "./projects.js";
-import { t3Settings } from "./layout-settings.js";
+import { t3Options } from "./layout-options.js";
 import { KEY } from "./store.js";
 import { writeLabel } from "./labels.js";
 
@@ -29,10 +29,10 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
   let states = new Map();
   // Spaces that were Home until an agent started there: their rename may not have shown yet.
   const released = new Set();
-  let renaming = false, going, inView, wasHome, unread, focusWas, zoomOff, asking, settingsOpen;
+  let renaming = false, going, inView, wasHome, unread, focusWas, zoomOff, asking, homeWas;
   let tabAnswer, tabAskSerial = 0, cleanupAnswer, cleanupSerial = 0, cleanupScanSerial = 0;
   const inboxShown = () => sidebarParts(layout()).stack?.active === "inbox";
-  // The Inbox's ways with attention hold unless Lists is the mode (docs/adr/0002).
+  // The Inbox's ways with attention hold unless Lists is the mode.
   const listsShown = () => sidebarParts(layout()).stack?.active === "lists";
   const nameOf = (c, lead, name) => c.named ? c.name : lead ? name(lead) : "Terminal";
 
@@ -56,8 +56,8 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     if (found) setShared(KEY.home, found.id);
   }
   const atHome = (all = spaces()) => Boolean(knownHome(all)?.active);
-  // The one mod Home is (t3.settings, docs/adr/0005); null: a shell in the home folder.
-  const homeMod = () => t3Settings().homeMod;
+  // The one mod Home is (the layout's `home` option); null: a shell in the home folder.
+  const homeMod = () => t3Options().homeMod;
   const fill = () => homeMod() ? { mod: homeMod() } : {};
   // spaces() catches up a frame or so after a command, so each step waits to see the one before.
   async function seen(cx, look) {
@@ -362,7 +362,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     run("pane.close", { pane });
   }
 
-  // Home is one thing alone (docs/adr/0005): its own tab, a lone pane that is the setting's mod or, set so, a shell. Another mod
+  // Home is one thing alone: its own tab, a lone pane that is the setting's mod or, set so, a shell. Another mod
   // there, or an idle shell when a mod is wanted, gives way to it; a shell busy with something else keeps its tab, and Home
   // gets a new one.
   async function refitHome(go) {
@@ -392,10 +392,10 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     run("tab.new", { space: space.id, name: "Home", folder: home(), ...fill() });
   }
 
-  // The Inbox's next card after `from`, going around, when the person chose to go on to it (t3.settings); its rows' first
+  // The Inbox's next card after `from`, going around, when the person chose to go on to it (the layout's `after_away`); its rows' first
   // `cards` are the cards. False: the caller goes Home.
   function nextCard(from) {
-    if (t3Settings().afterAway !== "next") return false;
+    if (t3Options().afterAway !== "next") return false;
     const { order = [], cards = 0 } = shared(KEY.inboxRows) ?? {}, list = order.slice(0, cards), i = list.indexOf(from);
     const to = i < 0 ? null : [...list.slice(i + 1), ...list.slice(0, i)][0];
     if (to?.startsWith("pane:")) focusPane(to.slice(5));
@@ -441,7 +441,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     const all = spaces(), ps = panes(), every = agents();
     knowHome(all);
     // An agent started in Home (in its shell) makes that space an ordinary one, named for its folder, where it is: nothing
-    // moves, so nothing flickers. Going Home next makes a new Home (docs/adr/0005).
+    // moves, so nothing flickers. Going Home next makes a new Home.
     const homeSpace = knownHome(all);
     if (homeSpace && every.some(a => homeSpace.tabs.some(c => c.id === a.tab))) {
       released.add(homeSpace.id);
@@ -548,7 +548,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
   }
 
   // A snooze ends on a failure in its tree or a new turn given in view, as the Inbox ends it; here too, in either sidebar,
-  // as the Inbox copy may not have started (docs/adr/0003). Seeing it once it has woken stays the Inbox's: Woke is its mark.
+  // as the Inbox copy may not have started. Seeing it once it has woken stays the Inbox's: Woke is its mark.
   function endSnoozes(terms, every, viewing, byAddress = new Map(terms.map(k => [k.address, k])), byAgent = new Map(every.map(a => [a.address, a]))) {
     for (const addr of waking.keys()) if (!byAddress.has(addr)) waking.delete(addr);
     const was = states, active = window()?.active, now = Date.now();
@@ -665,6 +665,10 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     advance() {
       const now = advance(), next = rememberProjects(now.spaces, now.panes, homeId(), home(), shared(KEY.projects));
       if (next && !checking()) setShared(KEY.projects, next);
+      // Home shows, picked in Herdr's Settings: Home changes at once, wherever the person is.
+      const mod = homeMod();
+      if (homeWas !== undefined && mod !== homeWas) refitHome(false);
+      homeWas = mod;
     },
     nextCard,
     async handle(command, cx) {
@@ -713,12 +717,6 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
         }
       }
       else if (command === "home") await goHome(cx);
-      else if (command === "home-mod") await refitHome(false);
-      // As Herdr's own Settings, a dialog; pressed again, it replaces the open one (closing one already gone does nothing).
-      else if (command === "settings") {
-        if (settingsOpen) closeOverlay(settingsOpen);
-        settingsOpen = openOverlay({ mod: "t3-chrome", kind: "dialog", width: 880, props: { view: "settings" } });
-      }
       else if (command === "next" || command === "prev") step(command);
       // New work doesn't start in Home, and with no space open there is none to start it in: New picks its space.
       // `new:<space>` names the space (New's pick, a menu's New tab); bare, the one in view.

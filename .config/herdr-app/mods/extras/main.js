@@ -88,12 +88,17 @@ export function mergeCustomKeys(baseText, customText) {
     if (!bindings || typeof bindings !== "object") continue;
     const dest = (base[section] && typeof base[section] === "object") ? base[section] : (base[section] = {}, changed = true, base[section]);
     for (const [k, v] of Object.entries(bindings)) {
+      // null in keys.custom.json removes a default from this section only.
+      if (v === null) {
+        if (k in dest) { delete dest[k]; changed = true; }
+        continue;
+      }
       if (JSON.stringify(dest[k]) !== JSON.stringify(v)) { dest[k] = v; changed = true; }
     }
   }
   if (base.terminal && typeof base.terminal === "object" && custom.global && typeof custom.global === "object") {
     for (const k of Object.keys(custom.global)) {
-      if (k in base.terminal && !(custom.terminal && k in custom.terminal)) {
+      if (custom.global[k] !== null && k in base.terminal && !(custom.terminal && k in custom.terminal)) {
         delete base.terminal[k];
         changed = true;
       }

@@ -1,0 +1,19 @@
+model_context_window = 512000
+# Codex caps this request at 90% of the context window.
+model_auto_compact_token_limit = 512000
+model_reasoning_effort = "medium"
+plan_mode_reasoning_effort = "medium"
+approvals_reviewer = "auto_review"
+
+[features]
+tui_extensions_statusline = true
+prevent_idle_sleep = true
+
+[agents]
+max_concurrent_threads_per_session = 10
+
+[tui]
+alternate_screen = "always"
+theme = "tokyonight"
+status_line_use_colors = true
+status_line = ["project-name", "git-branch", "model-with-reasoning", "context-remaining", "five-hour-limit", "weekly-limit", "permissions", "thread-name"]

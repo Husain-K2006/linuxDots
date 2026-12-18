@@ -104,14 +104,27 @@ assert.ok(fnMatch, "mergeCustomKeys exported from main.js");
 const mergeCustomKeys = new Function(`${fnMatch[0].replace(/^export /, "")}\nreturn mergeCustomKeys;`)();
 
 const winBase = JSON.stringify({
-  global: { "ctrl-shift-t": "tab.new", "alt-1": "space.select:1" },
-  terminal: { "ctrl-shift-c": "terminal.copy", "ctrl-f": "terminal.search" },
+  global: {
+    "ctrl-shift-t": "tab.new", "alt-1": "space.select:1", f2: "tab.rename", "shift-f2": "space.rename",
+    "alt-left": "pane.go:left", "ctrl-pageup": "tab.prev", "ctrl-shift-o": "pane.split:right",
+  },
+  terminal: { "ctrl-shift-c": "terminal.copy", "ctrl-f": "terminal.search", f2: "terminal" },
   "layout:focus": { "ctrl-alt-b": "t3-tabs.sidebar" },
 });
 const customText = fs.readFileSync(path.join(__dirname, "..", "..", "keys.custom.json"), "utf8");
 const merged = mergeCustomKeys(winBase, customText);
 assert.ok(merged, "produces merged JSON when custom keys are missing");
 const parsedKeys = JSON.parse(merged);
+assert.ok(!("f2" in parsedKeys.global) && !("shift-f2" in parsedKeys.global));
+assert.equal(parsedKeys.terminal.f2, "terminal", "global removals preserve terminal bindings");
+assert.equal(parsedKeys.global["ctrl-a ,"], "tab.rename");
+assert.equal(parsedKeys.global["ctrl-a $"], "space.rename");
+for (const key of ["alt-left", "ctrl-pageup", "ctrl-shift-o"]) {
+  assert.ok(!(key in parsedKeys.global), `removed Windows duplicate ${key}`);
+}
+assert.equal(parsedKeys.global["ctrl-a h"], "pane.go:left");
+assert.equal(parsedKeys.global["ctrl-a left"], "tab.prev");
+assert.equal(parsedKeys.global["ctrl-a %"], "pane.split:right");
 assert.equal(parsedKeys.global["ctrl-shift-t"], "tab.new", "preserves Windows base keys");
 assert.equal(parsedKeys.global["alt-q"], "extras.tab-1");
 assert.equal(parsedKeys.global["ctrl-f"], "extras.project");

@@ -19,14 +19,14 @@ IFS=$'\x1f' read -r -d '' \
       def pct(rem): if rem == null then "" else (((1 - rem) * 100) | if . < 0 then 0 elif . > 100 then 100 else . end | round | tostring) end;
       def sec(x): if x == null then "" else (x | floor | tostring) end;
       (if (.model | type) == "string" then .model else (.model.display_name // .model.id // "") end) as $m |
-      (if (.effort | type) == "string" then .effort else (.model.effort // .effort.level // "") end) as $e |
+      (if (.effort | type) == "string" then .effort else (.model.effort? // .effort.level // "") end) as $e |
       (if ($m | ascii_downcase | contains("gemini")) then "gemini" else "3p" end) as $qp |
       [
         s($m),
         s($e),
         (if .context_window.used_percentage == null then "" else (.context_window.used_percentage | round | tostring) end),
         s(.workspace.current_dir // .workspace.project_dir // .cwd),
-        s(.conversation_title // .session.conversation_title // .session_name),
+        (s(.conversation_title // .session.conversation_title // .session_name) | gsub("[[:cntrl:]]"; " ")),
         s(.conversation_id // .session_id),
         s(.cycle_mode),
         pct(.quota[$qp + "-5h"].remaining_fraction),
@@ -39,7 +39,7 @@ IFS=$'\x1f' read -r -d '' \
   ) || true
 
 # Empty JSON / nothing to show
-if [ -z "$model_name" ] && [ -z "$dir" ] && [ -z "$mode" ] && [ -z "$ctx_pct" ] && [ -z "$q5_used" ]; then
+if [ -z "$cid" ] && [ -z "$title" ] && [ -z "$model_name" ] && [ -z "$dir" ] && [ -z "$mode" ] && [ -z "$ctx_pct" ] && [ -z "$q5_used" ]; then
   exit 0
 fi
 
@@ -106,30 +106,37 @@ git_branch_cached() {
 }
 
 lookup_title_cached() {
-  local id="$1" cache db="" res=""
+  local id="$1" cache db res
   [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
-  cache="${TMPDIR:-/tmp}/agy-sl-title-${id}"
+  db="$HOME/.gemini/antigravity-cli/conversation_summaries.db"
+  [ -r "$db" ] || return 0
+  cache="$title_dir/conversation-$id"
   if file_age_lt "$cache" 30; then
-    IFS= read -r res < "$cache" 2>/dev/null || true
-    printf '%s' "$res"
+    IFS= read -r res < "$cache" && printf '%s' "$res"
     return 0
   fi
-  command -v sqlite3 >/dev/null 2>&1 || return 0
-  for candidate in "$HOME/.gemini/antigravity/conversation_summaries.db" "$HOME/.gemini/antigravity-cli/conversation_summaries.db"; do
-    if [ -r "$candidate" ]; then
-      db="$candidate"
-      break
-    fi
-  done
-  [ -z "$db" ] && return 0
-  res="$(sqlite3 -readonly -cmd '.timeout 100' "file:${db}?mode=ro" \
-    "SELECT COALESCE(NULLIF(title, ''), preview) FROM conversation_summaries WHERE conversation_id = '${id}' LIMIT 1;" \
-    </dev/null 2>/dev/null || true)"
-  res="${res//$'\r'/ }"
-  res="${res//$'\n'/ }"
-  res="${res//$'\t'/ }"
-  printf '%s\n' "$res" > "$cache" 2>/dev/null || true
-  printf '%s' "$res"
+  # A preview may contain the full prompt. Only publish the CLI's actual title.
+  res="$(sqlite3 -readonly -cmd '.timeout 100' "$db" \
+    "SELECT title FROM conversation_summaries WHERE conversation_id = '$id' LIMIT 1;" \
+    </dev/null 2>/dev/null)" || return 0
+  res="${res//[[:cntrl:]]/ }"
+  if [ -n "$res" ]; then
+    printf '%s\n' "$res" > "$cache"
+    printf '%s' "$res"
+  fi
+}
+
+publish_title() {
+  local terminal="${HC_TERMINAL_ID:-}" hc_bin last previous
+  hc_bin="$(command -v hc 2>/dev/null || echo "$HOME/.local/bin/hc")"
+  [ -n "$terminal" ] && [ -x "$hc_bin" ] || return 0
+  # Scope by terminal, not project. A new conversation can reuse the same pane.
+  last="$title_dir/terminal-${terminal//[^A-Za-z0-9_-]/_}"
+  if [ -f "$last" ] && IFS= read -r previous < "$last" && [ "$previous" = "$title" ]; then
+    return 0
+  fi
+  "$hc_bin" label "$terminal" "antigravity.session=$title" </dev/null >/dev/null 2>&1 &&
+    printf '%s\n' "$title" > "$last"
 }
 
 cap_first() {
@@ -183,9 +190,12 @@ if [ -n "$dir" ]; then
   row1+=("$seg")
 fi
 
+title_dir="${XDG_CACHE_HOME:-$HOME/.cache}/agy-statusline"
+[ -d "$title_dir" ] || mkdir -p -m 700 "$title_dir" 2>/dev/null
 if [ -z "$title" ] && [ -n "$cid" ]; then
   title="$(lookup_title_cached "$cid")"
 fi
+publish_title 2>/dev/null
 if [ -n "$title" ]; then
   if (( ${#title} > 40 )); then
     title="${title:0:39}…"

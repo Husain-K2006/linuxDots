@@ -20,14 +20,14 @@ function fixture() {
   const terminals = agents.map(a => ({ ...a, state: "live" }));
   const panes = agents.map(a => ({ ...a, terminal: a.address, cwd: `/work/${a.space}` }));
   const machines = [{ name: null, layout: "ready" }, { name: "vps", layout: "ready" }];
-  const slots = { sidebar: { id: "sidebar" } }, state = {}, shown = { agent: "child" };
+  const slots = { sidebar: { id: "sidebar" } }, state = {}, options = {}, shown = { agent: "child" };
   const calls = [], labelled = [], overlays = [], closed = [], notifications = [], timers = [], events = [];
   let now = 1000000, hcAnswer = () => ({ code: 0 });
   const cx = { notify() {}, timer: { after(ms, fn) { const t = { ms, fn }; timers.push(t); return t; } } };
   const core = {
     checking: () => false,
     spaces: () => spaces, agents: () => agents, terminals: () => [...terminals], panes: () => [...panes], machines: () => machines,
-    focused: () => shown, shared: key => state[key], setShared: (key, value) => { state[key] = value; },
+    focused: () => shown, layoutOptions: () => options, shared: key => state[key], setShared: (key, value) => { state[key] = value; },
     layout: () => ({ children: Object.values(slots) }), home: () => "/home/test", window: () => ({ active: true }),
     run: (name, args) => calls.push([name, plain(args ?? {})]),
     exec: async () => ({ code: 0, stdout: "", stderr: "" }),
@@ -40,7 +40,7 @@ function fixture() {
   const scope = vm.createContext({ ...core, Date: { now: () => now } });
   vm.runInContext(source, scope, { filename: "navigation.js" });
   Object.assign(core, vm.runInContext("({ namer, programOf, focusAgent, focusPane, writeLabel })", scope));
-  return { ...core, terminals: () => terminals, panes: () => panes, cx, slots, state, shown, calls, labelled, overlays, closed, notifications, timers, events,
+  return { ...core, terminals: () => terminals, panes: () => panes, cx, slots, state, options, shown, calls, labelled, overlays, closed, notifications, timers, events,
     navigation: (beforeAsk, over = {}) => {
       const view = scope.navigation(beforeAsk, { ...core, ...over }), frame = view.frame;
       if (twice) view.frame = () => { view.advance(); const model = frame(); view.advance(); return model; };
@@ -491,7 +491,7 @@ async function checkMenuAtHome() {
   assert.deepEqual(did(), [["t0 settled="], [["agent.focus", { terminal: "t0" }]]], "its Undo at Home goes back to it");
 }
 
-// Mark unread (t3-tabs.unread:<address>) works even with the sidebar hidden (ADR 0003), stays Inbox-only (ADR 0002),
+// Mark unread (t3-tabs.unread:<address>) works even with the sidebar hidden, stays Inbox-only,
 // and puts an idle agent back to Done in place without switching routes (whether in view or in the background).
 async function checkUnread() {
   const setup = () => {
@@ -532,7 +532,7 @@ async function checkUnread() {
     const { f, a, k, send, did } = setup();
     f.slots.lists.active = "lists";
     await send("unread:t0");
-    assert.deepEqual(did(), [[], []], "Lists mode ignores Mark unread (ADR 0002)");
+    assert.deepEqual(did(), [[], []], "Lists mode ignores Mark unread");
     f.slots.lists.active = "inbox";
 
     for (const status of ["working", "blocked", "done"]) {
@@ -596,7 +596,7 @@ async function checkUnread() {
   // In-view agent: stays in view (no route change, no timers), writes herdr.seen directly and clears settled/snoozed.
   {
     const { f, k, focus, send, did } = setup();
-    f.state["t3.settings"] = { afterAway: "next" };
+    f.options.after_away = "next";
     f.state["t3-inbox.rows"] = { order: ["t0", "vps/t2"], view: "t0", cards: 2 };
     k.labels = {}; // herdr.seen not echoed on terminal yet
     focus("t0");
@@ -695,7 +695,7 @@ async function check() {
       if (when === "landing") changeScope();
       // Complete Home if asked for, while the source tab is still waiting to close.
       if (f.calls.some(([name]) => name === "space.new")) {
-        f.state["t3.settings"] = { homeMod: null };
+        f.options.home = "terminal";
         f.spaces().push(home);
         await f.tick();
       }
@@ -1456,19 +1456,10 @@ async function check() {
     peek.frame(); kid.status = "working"; peek.frame();
     assert.deepEqual(h.labelled.filter(l => l[2].startsWith("snoozed=")).map(l => l.join(" ")), ["label t0 snoozed="], "peeked at: the snooze ends");
   }
-  // The layout's settings (t3.settings): a dialog of t3-chrome's, opened by the key this bar answers; one at a time.
-  {
-    const f = fixture(), view = f.navigation();
-    await view.handle("settings", f.cx);
-    assert.deepEqual(plain(f.overlays), [{ mod: "t3-chrome", kind: "dialog", width: 880, props: { view: "settings" } }]);
-    await view.handle("settings", f.cx);
-    assert.deepEqual([f.closed, f.overlays.length], [[1], 2], "pressed again, it replaces the open one");
-  }
-
   // The Home preference picks the first visible tab, whether a custom mod or the Terminal.
   for (const mod of ["review", null]) {
     const f = fixture(), list = f.spaces(), view = f.navigation();
-    f.state["t3.settings"] = { homeMod: mod };
+    f.options.home = mod ?? "terminal";
     const pending = view.handle("home", f.cx); await flush();
     assert.deepEqual(plain(f.calls.splice(0)), [["space.new", { name: "Home\u200b", machine: "", folder: "/home/test", focus: false }]]);
     const h = { id: "h", name: "Home\u200b", named: true, active: false, machine: null, folder: "/home/test", tabs: [{ id: "shell", name: "1", active: true }] };
@@ -1514,7 +1505,7 @@ async function check() {
     // A step waits to see the one before: time moves until the command is through.
     const say = async (command, mod, panes, tabs = [...new Set(panes.map(p => p.tab))]) => {
       ps.splice(2, Infinity, ...panes.map(p => ({ ...p }))); home.tabs = tabs.map(id => ({ id })); f.calls.length = 0;
-      f.state["t3.settings"] = { homeMod: mod };
+      f.options.home = mod ?? "terminal";
       let done = false;
       const pending = view.handle(command, f.cx).then(() => { done = true; });
       for (let i = 0; i < 40 && !done; i++) { await flush(); if (!done && f.timers.length) f.timers.pop().fn(); }
@@ -1523,8 +1514,19 @@ async function check() {
     };
     const page = { pane: "ph", tab: "ht", mod: "t3-home" }, shell = { pane: "ps", tab: "ht", terminal: "t9" };
     assert.deepEqual(await say("home", "t3-home", [page]), [["tab.select", { id: "ht" }]]);
-    assert.deepEqual(await say("home-mod", "review", [page]), [["pane.split", { direction: "right", pane: "ph", mod: "review" }], ["pane.close", { pane: "ph" }]], "a change shows at once, staying where you are");
-    assert.deepEqual(await say("home-mod", null, [page]), [["pane.split", { direction: "right", pane: "ph" }], ["pane.close", { pane: "ph" }]]);
+    // Home shows, picked in Herdr's Settings: the keys block's next draw sees it and Home changes at once, staying where you are.
+    const pick = async (mod) => {
+      ps.splice(2, Infinity, { ...page }); home.tabs = [{ id: "ht" }];
+      view.advance(); f.calls.length = 0;
+      f.options.home = mod ?? "terminal";
+      view.advance(); view.advance();
+      for (let i = 0; i < 10; i++) await flush();
+      return plain(f.calls);
+    };
+    assert.deepEqual(await pick("review"), [["pane.split", { direction: "right", pane: "ph", mod: "review" }], ["pane.close", { pane: "ph" }]], "a change shows at once, once");
+    assert.deepEqual(await pick(null), [["pane.split", { direction: "right", pane: "ph" }], ["pane.close", { pane: "ph" }]]);
+    view.advance(); f.calls.length = 0; view.advance(); await flush();
+    assert.deepEqual(f.calls, [], "no change, nothing done");
     assert.deepEqual(await say("home", "review", [page]), [["pane.split", { direction: "right", pane: "ph", mod: "review" }], ["pane.close", { pane: "ph" }], ["tab.select", { id: "ht" }]], "the setting changed");
     assert.deepEqual(await say("home", "t3-home", [shell]), [["pane.split", { direction: "right", pane: "ps", mod: "t3-home" }], ["pane.close", { pane: "ps" }], ["tab.select", { id: "ht" }]], "an idle shell gives way");
     busy = true;
@@ -1558,7 +1560,7 @@ async function check() {
     const as = (fn) => { f.calls.length = 0; fn(); return plain(f.calls.splice(0)); };
     f.state["t3-inbox.rows"] = { order: ["A", "pane:pm", "S"], view: "A", cards: 2 };
     assert.deepEqual([view.nextCard("A"), f.calls], [false, []], "Home by default");
-    f.state["t3.settings"] = { afterAway: "next" };
+    f.options.after_away = "next";
     assert.deepEqual(as(() => assert.equal(view.nextCard("A"), true)), as(() => f.focusPane("pm")));
     assert.deepEqual(as(() => assert.equal(view.nextCard("pane:pm"), true)), as(() => f.focusAgent("A")), "from the last, the first");
     f.state["t3-inbox.rows"] = { order: ["A", "S"], view: "A", cards: 1 };

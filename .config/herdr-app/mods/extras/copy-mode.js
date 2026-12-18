@@ -722,7 +722,10 @@ function renderLineText(line, rowIdx, state, t, scrollLeft, selBg) {
 
 export function renderCopyMode(view) {
   const state = view.cm;
-  const t = theme();
+  // Glass and T3 make the terminal background transparent. Copy mode needs
+  // an opaque backdrop, including when used as text over search highlights.
+  const colors = theme();
+  const t = { ...colors, background: colors.popover.slice(0, 7) };
   const s = settings();
   const font = s?.font_family || "JetBrains Mono";
   const fontSize = Number(s?.font_size) || 13;
@@ -736,6 +739,8 @@ export function renderCopyMode(view) {
     state.scrollTop = Math.max(0, state.lines.length - viewRows);
     ensureVisible(state, viewRows);
   }
+  // The first measured viewport can be taller than the initial estimate.
+  state.scrollTop = Math.min(state.scrollTop, Math.max(0, state.lines.length - viewRows));
 
   const gutterDigits = Math.max(3, String(state.lines.length).length);
   const gutterW = Math.round((gutterDigits + 1.5) * fontSize * 0.62) + 8;
@@ -747,7 +752,7 @@ export function renderCopyMode(view) {
   const first = clamp(state.scrollTop, 0, Math.max(0, state.lines.length - 1));
   const end = Math.min(state.lines.length, first + viewRows + 1);
 
-  const curLineBg = t.popover || t.surface;
+  const curLineBg = t.raised;
   const selBg = t.ansi4 && t.ansi4.length === 7 ? `${t.ansi4}59` : (t.selection || t.selected);
 
   const rows = [];
@@ -775,7 +780,7 @@ export function renderCopyMode(view) {
             .flex_none()
             .pr(10)
             .text_right()
-            .text_color(isCur ? t.accent : lineSel ? (t.ansi4 || t.foreground) : t.dim)
+            .text_color(isCur ? t.accent : lineSel ? (t.ansi4 || t.foreground) : t.muted)
             .when(isCur || Boolean(lineSel), (el) => el.font_semibold())
             .child(rel),
         )
@@ -867,7 +872,7 @@ export function renderCopyMode(view) {
           wcx.stop_propagation();
           wcx.notify();
         })
-        .when(view.cmLoading, (el) => el.child(div().px(14).py(8).text_color(t.dim).child("Loading scrollback...")))
+        .when(view.cmLoading, (el) => el.child(div().px(14).py(8).text_color(t.muted).child("Loading scrollback...")))
         .when(!view.cmLoading && Boolean(view.cmError), (el) => el.child(div().px(14).py(8).text_color(t.blocked || t.ansi1).child(view.cmError)))
         .when(!view.cmLoading && !view.cmError, (el) => el.child(v_flex().w_full().children(rows))),
     )
@@ -898,6 +903,6 @@ export function renderCopyMode(view) {
         )
         .child(div().flex_1())
         .child(div().text_color(t.muted).child(`Ln ${state.row + 1}/${state.lines.length}  Col ${state.col + 1}`))
-        .child(div().text_color(t.dim).child("hjkl  w/b/e  v/V  /  y  Esc/q")),
+        .child(div().text_color(t.muted).child("hjkl  w/b/e  v/V  /  y  Esc/q")),
     );
 }

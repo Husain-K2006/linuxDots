@@ -10,7 +10,6 @@ import { menuKeys, litProp, propsLit } from "./list.js";
 import { menuRow, menuHint, MENU_ROW } from "./menu-row.js";
 import { toggleLeft, sidebarParts } from "./sidebar.js";
 import { brand, BRAND_FIXED, BRAND_GAP } from "./brand.js";
-import { initSettings, settingsView } from "./settings.js";
 import { KEY, closedKey } from "./store.js";
 import { panelState, showPage, hidePanel, toggleWide, activateSurface, closeSurface, reviewRepo, layoutNode, REVIEW_STATUS } from "./panel.js";
 import { workFolder } from "./terminal-context.js";
@@ -22,7 +21,7 @@ import { tab as closableTab } from "./tab.js";
 import { keycap } from "./palette.js";
 import { alpha } from "./color.js";
 
-// The space panel's surfaces (docs/adr/0017) that aren't a file: their names and icons. Review wears pulls.review's own mark,
+// The space panel's surfaces that aren't a file: their names and icons. Review wears pulls.review's own mark,
 // as the Review bar does: a review, not a git command. In its colors, so an image.
 const PAGES = { files: ["Files", "folder-tree"], review: ["Review", "pulls-review", true] };
 // The surface menus: as wide as t3-menu's, as tall as their rows and their 4 in (docs/internals/t3-tokens.md「菜单行」).
@@ -45,7 +44,6 @@ export default class WorkspaceChrome extends View {
     this.brandNameW = 0;
     // The footer Undo notice's available width and measured text widths (unzoomed logical px).
     this.noticeW = null; this.noticeSummaryW = {}; this.noticeUndoW = {};
-    if (props()?.view === "settings") return initSettings(this, cx);
     stopsInit(this, cx);
     // Plan usage at the footer's end, as Ovis shows it (usage.js).
     if (props()?.footer) watchUsage(this, cx);
@@ -117,7 +115,6 @@ export default class WorkspaceChrome extends View {
   }
 
   render(cx) {
-    if (props()?.view === "settings") return settingsView(this);
     const t = theme();
     // Herdr draws again when a terminal's folder or the focus moves: that's when where the tab works can change.
     if (props()?.part?.startsWith("surface-") && props().part !== "surface-context") this.probeReview(cx);
@@ -173,8 +170,7 @@ export default class WorkspaceChrome extends View {
       return focusRoot(this, div().size_full().bg(t.chrome).px(8).pt(4).child(h_flex().h(32).gap(8).items_center()
         .child(h_flex().id("footer-buttons").flex_none().gap(GROUP_GAP).items_center()
           .child(button("settings", "mods/t3-chrome/icons/settings.svg", "Settings", () => run("app.settings"), "app.settings"))
-          .child(button("t3-settings", "mods/t3-chrome/icons/sliders-horizontal.svg", "Herdr T3 settings", () => run("t3-tabs.settings"), "t3-tabs.settings"))
-          // Clean up: what closes and what still runs, in the dialog t3-tabs opens (ADR 0020).
+          // Clean up: what closes and what still runs, in the dialog t3-tabs opens.
           .child(button("clean-up", "mods/t3-chrome/icons/trash-2.svg", "Clean up", () => run("t3-tabs.cleanup"), "t3-tabs.cleanup")))
         .child(noticeSlot)
         .child(h_flex().flex_none().gap(10).items_center().pr(4)
@@ -185,8 +181,8 @@ export default class WorkspaceChrome extends View {
           .on_click(() => run("app.update")).child("Update"), 16))))));
     }
     // As T3's: past the macOS window buttons (layout traffic_lights) the sidebar's toggle, where it stays with the sidebar hidden
-    // (t3-tabs draws it there then, sidebar.js toggleLeft), then BRAND_GAP on Herdr's tile and name, then a place to drag the window. Which
-    // mode the sidebar shows is a setting (settings.js) and ⌘⇧L, not a button here.
+    // (t3-tabs draws it there then, sidebar.js toggleLeft), then BRAND_GAP on Herdr's tile and name, then a place to drag the window.
+    // The button beside the brand switches between Inbox and Lists.
     const w = window(), zoom = settings().zoom || 1, root = layout(), left = toggleLeft(w, root, zoom);
     const inT3 = shared("layout") === "t3" && Boolean(layoutNode(root, "sidebar-lists"));
     const inInbox = layoutNode(root, "sidebar-lists")?.active === "inbox";

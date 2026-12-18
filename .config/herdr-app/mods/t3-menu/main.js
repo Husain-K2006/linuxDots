@@ -70,7 +70,7 @@ const startTab = (sp) => run(`t3-tabs.new:${sp.id}`);
 const newTabKey = (sp) => sp?.active ? shortcut("t3-tabs.new") : "";
 
 // An agent's menu, wherever it's right-clicked (an Inbox card, an Agents row, the tab bar's title): what it can do now, as
-// T3's thread actions. Settle and Snooze are the Inbox's (docs/adr/0002): with Lists chosen they aren't offered.
+// T3's thread actions. Settle and Snooze are the Inbox's: with Lists chosen they aren't offered.
 function agentItems(address) {
   const all = terminals(), every = agents();
   const byAddress = new Map(all.map((k) => [k.address, k])), byAgent = new Map(every.map((a) => [a.address, a]));
@@ -96,7 +96,9 @@ function agentItems(address) {
       ...(inbox && a && treeStatus(own, kids) === "idle" && Number(k.turn) > 0 ? [["Mark unread", `t3-tabs.unread:${address}`, {}]] : []),
     ],
     [
-      ...(rename ? [[tabLeads >= 2 ? "Rename tab" : "Rename", "tab.rename", { id: a.tab }]] : []),
+      // A named pane names the agent (name.js): its tab's name wouldn't show.
+      ...(a?.pane_name ? [["Rename pane", "pane.rename", { pane: a.pane }]]
+        : rename ? [[tabLeads >= 2 ? "Rename tab" : "Rename", "tab.rename", { id: a.tab }]] : []),
       ["Copy address", "copy", { text: address }],
       ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: address }]] : []),
     ],
@@ -134,6 +136,7 @@ function items(p, git) {
             ]
           : [],
         [
+          ...(tabbed ? [["Rename pane", "pane.rename", { pane: tg.pane }]] : []),
           ...(term ? [["Copy address", "copy", { text: term.address }]] : []),
           ...(term
             ? [

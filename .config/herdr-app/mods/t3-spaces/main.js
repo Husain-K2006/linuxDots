@@ -67,7 +67,7 @@ export default class Spaces extends View {
     this.wasInView = listInView();
     if (this.wasInView) this.refreshMachines(cx);
     cx.timer.every(15000, cx => {
-      if (listInView()) this.refreshMachines(cx);
+      if (window()?.visible !== false && listInView()) this.refreshMachines(cx);
     });
     // `git status` walks the whole tree, on another machine a process there:
     // only when its answer could have changed (repos.js).
@@ -88,10 +88,10 @@ export default class Spaces extends View {
       this.machinesSeen = seen;
       this.machinesDirty = true;
     }
-    const sp = spaces(), active = window().active, draw = sp.some((s) => !this.shown.has(s.id)) || this.order.due(now);
+    const sp = spaces(), w = window(), active = w.active, draw = sp.some((s) => !this.shown.has(s.id)) || this.order.due(now);
     // layout() copies the whole tree: skip when already in view and neither active nor drawing;
-    // once hidden, check every tick so returning to view wakes polling immediately.
-    const inView = !this.wasInView || active || draw ? listInView() : true;
+    // once hidden, check every tick so returning to view wakes polling immediately. A window not seen shows no list.
+    const inView = w.visible !== false && (!this.wasInView || active || draw ? listInView() : true);
     if (!inView) {
       this.wasInView = false;
       return;

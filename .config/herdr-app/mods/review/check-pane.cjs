@@ -1007,12 +1007,11 @@ const timers = [], tick = () => timers.splice(0).forEach(f => f(cx));
     detached = true; panel.bySpace.delete("s1"); sharedStore.set("review.shown", {}); sharedStore.set("review.bases", null);
     panel.render(cx); await new Promise(setImmediate); await new Promise(setImmediate);
     assert.equal(panel.shown().page, "/worktree");
-    // A space on another machine has no review: jin.review listens on this one only.
+    // Remote reviews run on the machine that owns the space.
     activeSpace = "r1"; delete styles["review-nav-toggle"]; drawn.clear(); panel.render(cx);
-    assert.ok(drawn.has("review-note") && texts.get("review-empty-title") === "Not on this computer" && !panel.bySpace.has("r1"), "the empty state: icon, title, hint");
-    // With no review, the toolbar stays: the page's name, and the tree's switch greyed.
-    assert.ok(drawn.has("review-header") && texts.get("review-title") === "Review" && styles["review-nav-toggle"].opacity === 0.64);
-    assert.equal(styles["review-header"].h, 32, "the same bar with no review, so nothing moves as one loads");
+    assert.equal(panel.bySpace.get("r1").on, "kvm");
+    assert.equal(panel.shown(), panel.bySpace.get("r1"));
+    assert.equal(styles["review-header"].h, 32, "keep the toolbar height while a remote review loads");
     activeSpace = "s1"; panel.bySpace.set("s1", pane); sharedStore.set("review.shown", was); mainScope.exec = env.exec;
     sharedStore.set("review", { space: "s1", root: "/repo", page: firstPage, n: pane.handled });
     drawn.clear(); panel.render(cx);
@@ -1122,7 +1121,7 @@ const timers = [], tick = () => timers.splice(0).forEach(f => f(cx));
   pane.width = 1200; draw();
   assert.equal(texts.get("review-scope-label"), "Changes");
   assert.ok(styles["review-scope"].h === 28 && styles["review-scope"].min_w === 0 && styles["review-scope"].flex_shrink === 1 && styles["review-scope-label"].truncate);
-  // A ghost button, as the toolbar's others (docs/adr/0013): no fill of its own over the toolbar's, only hovered or open.
+  // A ghost button, as the toolbar's others: no fill of its own over the toolbar's, only hovered or open.
   assert.equal(styles["review-scope"].bg, undefined);
   // Its box at 12, under the panel head's first tab's box; its padding a sm button's own 10 on both sides, so its words are 22
   // in, where Files' first crumb has its words (check-files.cjs).
@@ -1322,7 +1321,7 @@ const timers = [], tick = () => timers.splice(0).forEach(f => f(cx));
   assert.deepEqual([opened, pane.base, baseEntry().base], [["/worktree"], "/worktree", "/worktree"]);
   delete pane.open; pane.page = base; pane.base = base; pane.width = 500;
   sharedStore.delete("review");
-  // Files asks nothing of Review (ADR 0015): a request left in the retired `review.reveal` picks no file and opens no page.
+  // Files asks nothing of Review: a request left in the retired `review.reveal` picks no file and opens no page.
   {
     const selected = [], opened = []; pane.select = (path) => selected.push(path); pane.open = (page) => opened.push(page);
     sharedStore.set("review.reveal", { space: "s1", file: "new.ts", n: Date.now() + 100 }); draw(); await settled(); draw();
@@ -2444,5 +2443,5 @@ const timers = [], tick = () => timers.splice(0).forEach(f => f(cx));
     await command("close");
     assert.equal(store.get("t3.panels").s1.active, null, "close still closes the surface with no menu");
   }
-  console.log("ok: pairs, items, notes and heights; the pane renders every analysis state, unified and split; rows only for the group shown, kept across polls; the files in the panel's navigation column, the groups as the tree's top rows (none without an analysis), its switch and no breakpoint, the file in front its one selected row, moved by keys; Review uses Files' shared native path menu; the fold menu; analysis settings and auto analyze; reads that don't undo marks or carry over to another diff; no zoom; one review per space, none on another machine, nothing asked of it by Files, the scope button and its menu, a commit's sha and steps, wrapped lines, the shared loading, empty and error states.");
+  console.log("ok: pairs, items, notes and heights; the pane renders every analysis state, unified and split; rows only for the group shown, kept across polls; the files in the panel's navigation column, the groups as the tree's top rows (none without an analysis), its switch and no breakpoint, the file in front its one selected row, moved by keys; Review uses Files' shared native path menu; the fold menu; analysis settings and auto analyze; reads that don't undo marks or carry over to another diff; no zoom; one review per space, including remote machines, nothing asked of it by Files, the scope button and its menu, a commit's sha and steps, wrapped lines, the shared loading, empty and error states.");
 })();

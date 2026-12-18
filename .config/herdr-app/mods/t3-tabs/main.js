@@ -51,7 +51,7 @@ const TAB_GAP = 4;
 const TAB_FLOOR = 144, TAB_ACTIVE = 240, TAB_MIN = 96, TAB_MAX = 200;
 // A tab around its name: padding, the icon's slot (× covers it hovered, tab.js), the gaps and the end slot its status mark keeps.
 const TAB_CHROME = 51;
-// With the Inbox, the tools at the right hug their icon and name: they have no status mark (docs/adr/0002), so no end slot.
+// With the Inbox, the tools at the right hug their icon and name: they have no status mark, so no end slot.
 const SNUG_CHROME = 32;
 // A zoomed tab's pane segment around its name: a tab's padding, icon slot and gap, with no ×. The rule between the Inbox's groups.
 const SEG_CHROME = 32, RULE_W = 9;
@@ -133,7 +133,7 @@ export default class Tabs extends View {
         if (command === "sidebar") this.switchSidebar();
         else if (command === "toggle-sidebar") this.toggleSidebar();
         else if (command === "settle") await this.settle(cx);
-        // The space panel (docs/adr/0017), keyed as VS Code's: a surface opens on it, or puts away the panel showing it; `panel` keeps it as it was.
+        // The space panel, keyed as VS Code's: a surface opens on it, or puts away the panel showing it; `panel` keeps it as it was.
         else if (command === "files") togglePanel("files");
         else if (command === "review") {
           const p = panelState(), sp = spaces().find(s => s.active);
@@ -170,7 +170,7 @@ export default class Tabs extends View {
 
   // `given`: an agent's menu names it; the key takes the agent in view.
   async settle(cx, given = null) {
-    // Settle is the Inbox's: Lists has no Settled to put it in (docs/adr/0002).
+    // Settle is the Inbox's: Lists has no Settled to put it in.
     // At Home the key has nothing in view to settle, and Undo has its own key, as T3's; a menu still names its agent.
     if ((!given && this.navigation.atHome) || sidebarParts(layout()).stack?.active === "lists") return;
     const f = { ...focused() }, ps = panes(), p = ps.find(p => p.pane === f.pane), every = agents(), all = terminals();
@@ -209,7 +209,7 @@ export default class Tabs extends View {
   }
 
   // `<address>:<wake ms>`, as an Inbox card's Snooze: the label, an Undo that wakes it, and the agent in view put away as Settle
-  // puts it. Snooze is the Inbox's (docs/adr/0002). A time gone by is refused, as the card refuses it.
+  // puts it. Snooze is the Inbox's. A time gone by is refused, as the card refuses it.
   async snooze(arg, cx) {
     const i = arg.lastIndexOf(":"), address = arg.slice(0, i), at = Number(arg.slice(i + 1));
     if (!(at > Date.now())) return notify({ title: "Couldn't snooze the agent", body: "That time has passed. Choose another.", level: "warning" });
@@ -236,7 +236,7 @@ export default class Tabs extends View {
     return true;
   }
 
-  // Mark unread is the Inbox's (docs/adr/0002): puts an idle agent back to Done in place by rolling `herdr.seen` back a turn.
+  // Mark unread is the Inbox's: puts an idle agent back to Done in place by rolling `herdr.seen` back a turn.
   async unread(address) {
     if (sidebarParts(layout()).stack?.active === "lists") return;
     const every = agents(), all = terminals(), a = every.find(a => a.address === address), k = all.find(k => k.address === address);
@@ -320,7 +320,7 @@ export default class Tabs extends View {
   // At Home the bar has nothing to show, so its row folds to the panes' gap, unless the sidebar is hidden (it holds the toggle and the
   // macOS window buttons) or the bar has its own window buttons. Run on layout clicks, so it corrects the row whatever left it so.
   // Home's pane shows in `home-main`, a frame with no header, since a blank one still takes 28px; a Home of one mod's pane is the
-  // whole right side, `work-home` (docs/adr/0021). `work-away` keeps its row and frame set for Home, so leaving changes only the branch.
+  // whole right side, `work-home`. `work-away` keeps its row and frame set for Home, so leaving changes only the branch.
   fitRow(w, atHome, force = false, hidden = null) {
     const root = layout(), row = layoutNode(root, "tabs-row"), work = layoutNode(root, "work-main"), stack = layoutNode(root, "work-view");
     const branch = atHome && homeWhole(shared(KEY.home)) ? "work-home" : "work-away";

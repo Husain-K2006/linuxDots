@@ -34,6 +34,7 @@
     },
     {
       "repo": "mattpocock/skills",
+      "exclude": ["handoff", "claude-handoff"],
       "skills": [
         "domain-modeling",
         "grill-me",
@@ -76,16 +77,16 @@
     {
       "name": "ponytail",
       "repo": "DietrichGebert/ponytail",
-      "url": "https://github.com/DietrichGebert/ponytail.git",
       "subdir": ".",
-      "claudePlugin": "ponytail@ponytail"
+      "pluginId": "ponytail@ponytail",
+      "enableInClaude": true
     },
     {
       "name": "superpowers",
       "repo": "obra/superpowers",
-      "url": "https://github.com/obra/superpowers.git",
       "subdir": ".",
-      "claudePlugin": "superpowers@superpowers-dev"
+      "pluginId": "superpowers@superpowers-dev",
+      "enableInClaude": true
     }
   ],
   "globalTools": [

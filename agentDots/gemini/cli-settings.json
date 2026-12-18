@@ -1,6 +1,6 @@
 {
   "altScreenMode": "always",
-  "model": "Claude Opus 4.6 (Thinking)",
+  "model": "Gemini 4 Neon (Medium)",
   "permissions": {
     "allow": [
       "command(git status)",

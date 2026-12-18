@@ -1,0 +1,6 @@
+interface:
+  display_name: "Handoff"
+  short_description: "Continue a task in Claude, Codex or Antigravity"
+  default_prompt: "Use $handoff to transfer this task to the agent I specify."
+policy:
+  allow_implicit_invocation: false

@@ -160,7 +160,7 @@ export default class Pane extends View {
     const t = theme();
     if (props()?.kids) return this.kidsMenu(t);
     const ps = panes(), p = ps.find((q) => q.pane === props()?.pane), sp = p && spaces();
-    // Home has no header, mod or shell (docs/adr/0005): nothing to split, zoom or close, and Home itself tells where this is.
+    // Home has no header, mod or shell: nothing to split, zoom or close, and Home itself tells where this is.
     if (!p || sp.find((s) => s.id === shared(KEY.home))?.tabs.some((c) => c.id === p.tab)) return div();
     // Headers are for splits (t3-tabs syncHeader takes the layout's away for a lone pane; this covers the moment before).
     if (ps.filter((q) => q.tab === p.tab).length < 2) return div();

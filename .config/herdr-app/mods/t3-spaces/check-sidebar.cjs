@@ -48,7 +48,7 @@ function fixture(width) {
     exec: async () => ({ code: 1, stdout: "" }), readTextFile: async () => null, watchFolder: () => new Promise(() => {}),
     window: () => ui.window, props: () => ({}), theme: () => theme,
     settings: () => ({ zoom: 1, ...ui.settings }), home: () => "/home/test",
-    layout: () => ({ ...ui.root, children: Object.values(slots) }), shared: key => state[key],
+    layout: () => ({ ...ui.root, children: Object.values(slots) }), layoutOptions: () => ({}), shared: key => state[key],
     setShared: (key, value) => { sharedWrites.push(key); state[key] = value; }, setAgentOrder: xs => orderWrites.push([...xs]),
     hc: (args) => { labelled.push([...args]); return Promise.resolve(hcAnswer(args)); }, notify: n => notifications.push(n),
     run: (name, args) => {
@@ -331,6 +331,16 @@ for (const width of [208, 256]) {
   f.terminals().push({ address: "t1", state: "live", labels: { "pi.session": "theirs" } });
   const shared = ag.render(cx);
   assert.ok(strings(find(shared, "ag-t0")).includes("mine") && strings(find(shared, "ag-t1")).includes("theirs"), "agents sharing a tab read as their own sessions");
+  const originalPrograms = f.agents().map(a => a.program);
+  const agy = { key: "antigravity", name: "Antigravity", agent: true };
+  f.agents()[0].program = f.agents().at(-1).program = agy;
+  t0.labels["antigravity.session"] = "First task";
+  f.terminals().at(-1).labels["antigravity.session"] = "Second task";
+  const sessions = ag.render(cx);
+  assert.ok(strings(find(sessions, "ag-t0")).includes("First task"));
+  assert.ok(strings(find(sessions, "ag-t1")).includes("Second task"));
+  f.agents().forEach((a, i) => { a.program = originalPrograms[i]; });
+  assert.ok(strings(find(ag.render(cx), "ag-t0")).includes("mine"), "ignore the old title after switching agents");
   f.terminals().at(-1).labels = {};
   assert.ok(strings(find(ag.render(cx), "ag-t1")).includes("local task"), "without a session label it falls back to the tab");
   f.agents().pop(); f.terminals().pop(); delete t0.labels;
@@ -1586,7 +1596,7 @@ async function checkInbox() {
   const endKeys = () => keysOf(end, "tabs-end");
   assert.deepEqual(endKeys(), [], "the + is the strip's");
   assert.deepEqual(keysOf(win, "window-end"), ["tip-minimize", "tip-maximize", "tip-close-window"], "the window's buttons stay last, after Details");
-  // The layout owns the only toggle, even with the Review extension installed (ADR 0017).
+  // The layout owns the only toggle, even with the Review extension installed.
   f.slots.panel = { id: "panel", hidden: true, children: [{ id: "panel-body", active: "files", children: [{ id: "files" }] }] };
   const toggleLast = ["tip-panel-toggle", "tip-minimize", "tip-maximize", "tip-close-window"];
   assert.deepEqual([endKeys(), keysOf(win, "window-end")], [[], toggleLast]);
@@ -1714,6 +1724,22 @@ async function checkInbox() {
       await flush();
     }
     {
+      // A window the person can't see (minimized, covered, on another desktop) shows no list: hc isn't asked, by the poll
+      // or its fallback, until it's seen again, and then at once.
+      const f = fixture(256), run = running(), sp = f.load("t3-spaces"), asked = () => f.labelled.splice(0).filter(a => a[0] === "machine").length;
+      const fallback = cx.watches.filter(t => t.ms === 15000).at(-1);
+      sp.machinesRefreshedAt = -Infinity;
+      asked();
+      f.ui.window.visible = false;
+      fallback.fn(run);
+      sp.checkNew(run);
+      assert.equal(asked(), 0, "unseen, nothing's asked");
+      f.ui.window.visible = true;
+      sp.checkNew(run);
+      assert.equal(asked(), 1, "seen again, asked at once");
+      await flush();
+    }
+    {
       // A poll, four a second: machines() once, and where the sidebar is only when the fallback or a draw could use it.
       const f = fixture(256), sp = f.load("t3-spaces"), scope = f.scopes.get("t3-spaces"), seen = { machines: 0, layout: 0, draws: 0 };
       for (const k of ["machines", "layout"]) { const read = scope[k]; scope[k] = () => { seen[k]++; return read(); }; }
@@ -1803,7 +1829,7 @@ async function checkInbox() {
       assert.equal(f.state["t3.spaceIcons"][key("/old")], "cache/t3-icons/y.svg");
       // Agents draws beside Spaces, which keeps asking: it asks only where nobody has answered (a worktree has no mark in Spaces).
       const ag = f.load("t3-agents"), asks = [];
-      f.scopes.get("t3-agents").exec = async (_cmd, args, { cwd }) => { if (args.includes("--show-toplevel")) asks.push(cwd); return { code: 1, stdout: "", stderr: "" }; };
+      f.scopes.get("t3-agents").exec = async (_cmd, args) => { if (args[1]?.includes("--show-toplevel")) asks.push(...args.slice(3)); return { code: 1, stdout: "", stderr: "" }; };
       delete f.state["t3.spaceIcons"][JSON.stringify(["vps", "/work/s2"])];
       ag.render(cx);
       await flush();
@@ -1818,7 +1844,7 @@ async function checkInbox() {
     fire(views[3].render(cx), "on_hover", true, cx); // A pane's buttons show while its header is hovered.
     for (const view of views) for (const n of walk(view.render(cx))) if (n.hoverStyle.text_color) assert.ok(!walk(n).some(c => c.kind === "svg"), `${n.key}: a hover style can't brighten its icon`);
     const rest = f.theme().dim, bright = f.theme().foreground;
-    for (const [view, id] of [[views[0], "sidebar-toggle"], [views[1], "t3-settings"], [views[2], "tab-new"], [views[4], "space-new"], [views[5], "ag-sort"]]) {
+    for (const [view, id] of [[views[0], "sidebar-toggle"], [views[1], "clean-up"], [views[2], "tab-new"], [views[4], "space-new"], [views[5], "ag-sort"]]) {
       const color = () => find(view.render(cx), id).style.text_color;
       assert.equal(color(), rest, `${id} at rest`);
       fire(find(view.render(cx), id), "on_hover", true, cx);
@@ -2101,7 +2127,7 @@ async function checkInbox() {
     }
   }
   {
-    // A tab as T3's panel tab (shared/tab.js): 24px, 12px; × covers its icon while the tab is hovered, its status mark stays
+    // A tab as T3's panel tab (shared/tab.js): 24px, 12px; the icon stays while hovering and × replaces the status mark
     // at the end. A tab drags as a space does, and leaving ends either.
     const f = fixture(256), tabs = f.load("t3-tabs"), spaces = f.load("t3-spaces");
     f.spaces()[0].active = f.spaces()[0].tabs[0].active = true;
@@ -2110,16 +2136,16 @@ async function checkInbox() {
     assert.deepEqual([tab.h, tab.text_size, tab.pl, tab.pr, tab.gap], [24, 12, 6, 8, 2]);
     const close = () => find(tabs.render(cx), "tab-other-close");
     assert.deepEqual([close().style.h, close().style.w, close().style.accessibility_label], [16, 16, "Close other"], "every tab has it, not only the active one");
-    assert.equal(walk(close()).find(n => n.source)?.source, "mods/t3-tabs/icons/terminal.svg", "at rest it holds the tab's icon, a terminal's when it has no program");
+    assert.equal(walk(find(tabs.render(cx), "tab-other")).find(n => n.source)?.source, "mods/t3-tabs/icons/terminal.svg", "at rest it holds the tab's icon, a terminal's when it has no program");
     fire(find(tabs.render(cx), "tab-other"), "on_hover", true, cx);
-    assert.deepEqual(walk(close()).filter(n => n.source).map(n => n.source), ["mods/t3-tabs/icons/x.svg"], "hovered, × over the icon");
+    assert.deepEqual(walk(close()).filter(n => n.source).map(n => n.source), ["mods/t3-tabs/icons/x.svg"], "hovered, × in the end slot");
     assert.equal(find(tabs.render(cx), "tab-other").style.text_color, f.theme().foreground);
-    assert.equal(find(tabs.render(cx), "tab-other").items.at(-1).style.size, 16, "the end slot kept for the status mark, × or no ×");
+    assert.equal(close().style.w, 16, "the end slot kept for the status mark, × or no ×");
     fire(find(tabs.render(cx), "tab-other"), "on_mouse_down:middle", {}, cx);
     assert.deepEqual(f.calls.pop(), ["t3-tabs.close-tab:other", {}], "a middle press goes through the tab bar's answer, as × does");
     assert.ok(walk(find(tabs.render(cx), "tab-other")).some(n => "truncate" in n.style && n.style.min_w === 0), "the name truncates in the tab itself");
     fire(find(tabs.render(cx), "tab-other"), "on_hover", false, cx);
-    assert.equal(walk(close()).find(n => n.source)?.source, "mods/t3-tabs/icons/terminal.svg", "the × goes with the pointer");
+    assert.equal(walk(find(tabs.render(cx), "tab-other")).find(n => n.source)?.source, "mods/t3-tabs/icons/terminal.svg", "the × goes with the pointer");
     fire(close(), "on_click", {}, cx);
     assert.deepEqual(f.calls.pop(), ["t3-tabs.close-tab:other", {}], "the × goes through the tab bar's answer");
     fire(find(tabs.render(cx), "tab-b0"), "on_mouse_down:left", { click_count: 1, position: { x: 0, y: 0 } }, cx);
@@ -2245,9 +2271,9 @@ async function checkInbox() {
     const scope = f.scopes.get("t3-tabs"), reviewSpace = { id: "review-test", active: true, machine: "remote", folder: "/repo", tabs: [] };
     scope.spaces = () => [reviewSpace];
     f.slots.panel = { id: "panel", hidden: true, children: [{ id: "panel-body", active: "panel-empty", children: ["files", "panel-empty", "review"].map(id => ({ id })) }] };
-    let gitReads = 0, gitCode = 128;
-    scope.exec = async () => { gitReads++; return { code: gitCode, stdout: gitCode ? "" : "/repo\n" }; };
-    assert.deepEqual(await press("review"), []); assert.equal(gitReads, 0, "remote never asks local Git");
+    const gitMachines = []; let gitCode = 128;
+    scope.exec = async (_cmd, _args, opts) => { gitMachines.push(opts.on); return { code: gitCode, stdout: gitCode ? "" : "/repo\n" }; };
+    assert.deepEqual(await press("review"), []); assert.deepEqual(gitMachines, ["remote"], "check Git on the space’s machine");
     reviewSpace.machine = null;
     assert.deepEqual(await press("review"), [], "not a repository: no surface added");
     gitCode = 0;
@@ -2302,7 +2328,7 @@ async function checkInbox() {
       if (node) assert.equal(node.style.tab_index, undefined, `${id} takes no keyboard from a terminal when pressed`);
     }
     f.state["t3.focus"] = "on";
-    for (const [view, id] of [[ag, "ag-t0"], [ag, "ag-sort"], [ag, "fold-t0"], [sp, "space-s0"], [sp, "space-new"], [footer, "settings"], [footer, "t3-settings"], [brand, "sidebar-toggle"], [brand, "home"], [tabs, "tab-b0"]])
+    for (const [view, id] of [[ag, "ag-t0"], [ag, "ag-sort"], [ag, "fold-t0"], [sp, "space-s0"], [sp, "space-new"], [footer, "settings"], [footer, "clean-up"], [brand, "sidebar-toggle"], [brand, "home"], [tabs, "tab-b0"]])
       assert.equal(find(view.render(cx), id).style.tab_index, 0, `${id} is a stop`);
     assert.equal(find(tabs.render(cx), "tab-new").style.tab_index, 0); // Husain's + is the strip's
     // Tab's × and the pin come with the keyboard, as with the pointer.
@@ -2415,7 +2441,7 @@ async function checkInbox() {
     assert.equal(head(f.spaces()[0].tabs[0].id), true, "a mod elsewhere has its header");
 
   }
-  // With the Inbox showing, the bar holds the agent in view and what's around it; the sidebar says what needs the person.
+  // T3 keeps the same bottom tab bar for Inbox and Lists.
   {
     const f = fixture(256);
     const program = { key: "pi", name: "Pi", agent: true, tint: true, icon: "icons/pi.svg" };
@@ -2440,39 +2466,36 @@ async function checkInbox() {
     assert.deepEqual(shown(), ["prog", "other", "mine", "kid", "rev"], "Lists keeps every tab in its order");
     assert.ok(works() && bang(), "and every mark");
     inbox(true);
-    assert.deepEqual(shown(), ["kid", "|", "prog", "rev"], "the agent in view is the breadcrumb's; its sub-agent's tab, a rule, then tabs with no agent; no other agent");
-    // What shows: a name's measure is clipped to nothing.
-    const shownText = (n) => typeof n === "string" ? [n] : n && typeof n === "object" && !String(n.key).startsWith("text-measure-") ? n.items.flatMap(shownText) : [];
-    assert.deepEqual(shownText(find(view.render(cx), "crumb")).filter(s => s !== "/"), ["P", "project 0", "mine"], "the breadcrumb: the space, then the agent in view");
-    assert.ok(!works() && !bang(), "no marks: that's the sidebar's");
-    f.slots.sidebar.hidden = true;
-    assert.deepEqual(shown(), ["kid", "|", "prog", "rev"], "the same with the sidebar hidden");
-    assert.ok(!works() && !bang(), "no marks there either");
-    assert.equal(find(view.render(cx), "sidebar-toggle").items.length, 1, "nor on its toggle");
+    for (const hidden of [false, true]) {
+      f.slots.sidebar.hidden = hidden;
+      assert.deepEqual(shown(), ["prog", "other", "mine", "kid", "rev"], "Inbox preserves the space’s tab order");
+      assert.equal(find(view.render(cx), "crumb"), null);
+      assert.ok(works() && bang(), "working and blocked marks stay visible");
+    }
     delete f.slots.sidebar.hidden;
 
-    // Only tabs with no agent drag, and among themselves.
+    // All tabs can move, even while agents start.
     const press = (id) => fire(find(view.render(cx), `tab-${id}`), "on_mouse_down:left", { position: { x: 0, y: 0 }, click_count: 1 }, cx);
     const over = (id) => fire(find(view.render(cx), `tab-${id}`), "on_mouse_move", { position: { x: 50, y: 0 } }, cx);
     const release = (id) => fire(find(view.render(cx), `tab-${id}`), "on_mouse_up:left", {}, cx);
     view.render(cx); taken();
     press("kid"); over("prog"); release("prog");
-    assert.deepEqual(taken(), [["tab.select", { id: "kid" }]], "an agent's tab doesn't drag");
+    assert.deepEqual(taken(), [["tab.move", { id: "kid", index: 1 }]], "agent tabs can move ahead of a shell");
     press("rev"); over("prog"); release("prog");
     assert.deepEqual(taken(), [["tab.move", { id: "rev", index: 1 }]], "to its place in the space's real order");
     press("rev"); over("prog"); over("kid"); release("kid");
-    assert.deepEqual(taken(), [["tab.move", { id: "rev", index: 1 }]], "an agent's tab takes no drop: it lands at the line it showed");
-    // The bar's list can change under a press: an agent starting takes its tab out of the bar.
+    assert.deepEqual(taken(), [["tab.move", { id: "rev", index: 4 }]], "drop before the agent tab");
+    // Starting an agent during a drag leaves the tab and its position intact.
     const starts = agent("X", "prog", "working");
     press("rev"); f.agents().push(starts); view.render(cx); release("rev");
     assert.deepEqual(taken(), [["tab.select", { id: "rev" }]], "the tab pressed, whatever moved");
     f.agents().pop(); press("prog"); f.agents().push(starts); over("rev"); release("rev");
-    assert.deepEqual(taken(), [], "the pressed tab gone from the bar, its click and drag go with it");
+    assert.deepEqual(taken(), [["tab.move", { id: "prog", index: 5 }]], "the drag survives an agent starting");
     f.agents().pop(); press("rev"); over("prog"); f.agents().push(starts); release("rev");
-    assert.deepEqual(taken(), [["tab.select", { id: "rev" }]], "the tab dragged over gone: no drop on it");
+    assert.deepEqual(taken(), [["tab.move", { id: "rev", index: 1 }]], "the drop target survives an agent starting");
     f.agents().pop();
 
-    // With the Inbox, closing the agent in view lands on Home, however it went; nothing else does.
+    // Closing the active tab restores the previous tab in this space.
     const close = (id) => { const i = tabs.findIndex(c => c.id === id); tabs.splice(i, 1); const a = list.findIndex(x => x.tab === id); if (a >= 0) { f.agents().splice(f.agents().findIndex(x => x.tab === id), 1); f.terminals().splice(f.terminals().findIndex(x => x.tab === id), 1); list.splice(a, 1); } };
     pick("mine", "A"); view.render(cx); taken();
     close("other"); view.render(cx);
@@ -2493,8 +2516,7 @@ async function checkInbox() {
     inbox(false); pick("kid", "K"); view.render(cx); close("kid"); pick("prog"); view.render(cx);
     assert.deepEqual(taken(), [["tab.select", { id: "prog" }]], "in Lists, back to the tab last shown: Home is the Inbox's");
   }
-  // With the Inbox, a tab's agents side by side in the breadcrumb, the one in view lit as its card is; a zoomed tab's other panes
-  // a segment each beside them; in Lists a zoomed tab shows its panes so. An agent's pane shown alone leaves its name to the bar.
+  // Zoomed panes stay accessible in both sidebar modes.
   {
     const f = fixture(256);
     const program = { key: "pi", name: "Pi", agent: true, tint: true, icon: "icons/pi.svg" };
@@ -2515,130 +2537,20 @@ async function checkInbox() {
       return view.render(cx);
     };
     let root = at("mine", "p-A");
-    // Only the agent in view, the card the Inbox lights: another agent in the tab is reached by its own card, or its pane.
-    assert.equal(find(root, "peer-C"), null, "only the one in view");
-    assert.equal(find(root, "peer-A").style.text_color, f.theme().foreground, "a plain title, as T3's");
-    assert.ok(find(find(root, "peer-A"), "crumb-menu"), "the one in view has its tab's menu, its ⌄ part of the title, as T3's");
-    assert.equal(find(root, "crumb-menu").style.opacity, 0, "shown only hovered or with the keyboard on it, as T3's");
-    assert.equal(find(root, "crumb").style.gap, 12, "T3's breadcrumb gap (sm:gap-3)");
-    // Where you are shows whole first: the crumb takes its own width, the strip beside it gives way and scrolls, down to a tab's
-    // width, and only then do its names shorten. No cap on the space's or the parent's name.
-    assert.deepEqual([find(root, "crumb").style.flex_shrink, find(root, "tab-scroll").style.min_w], [0, 0], "the strip gives way, the crumb doesn't");
-    assert.equal(find(root, "crumb-space").style.max_w, undefined, "the space's name has no cap");
-    fire(find(root, "tab-scroll"), "on_size_change", { width: 300 }, cx);
-    view.render(cx);
-    assert.equal(view.room, 300, "its tabs share the width it got");
-    // Anchored at the right, beside Actions with 8 between: short of room the strip shows its end and is cut at the start, which
-    // fades out, as T3's scrollFade; scrolled back to its start, the end fades instead.
-    fire(find(view.render(cx), "tab-scroll"), "on_size_change", { width: 100 }, cx);
-    let bar = view.render(cx);
-    assert.deepEqual([find(bar, "tab-strip").style.ml < 0, Boolean(find(bar, "strip-fade-start")), find(bar, "strip-fade-end"), find(bar, "tab-scroll").style.mr], [true, true, null, 4], "its end shows, its start fades");
-    fire(bar, "on_scroll_wheel", { delta: { x: 1000, y: 0 } }, cx);
-    bar = view.render(cx);
-    assert.deepEqual([find(bar, "tab-strip").style.ml, find(bar, "strip-fade-start"), Boolean(find(bar, "strip-fade-end"))], [-0, null, true], "scrolled to its start, the end fades");
-    fire(bar, "on_scroll_wheel", { delta: { x: -1000, y: 0 } }, cx);
-    fire(find(view.render(cx), "tab-scroll"), "on_size_change", { width: 300 }, cx);
-    // Its tabs hug their icon and name, as T3's panel tabs: no 96px floor, no slot kept for the ×, so the group sits flush
-    // against Actions and the gaps between them are even. Hovered, the icon turns to the ×, as T3's does.
-    fire(find(view.render(cx), "text-measure-tab-prog"), "on_size_change", { width: 30 }, cx);
-    const progTab = () => find(view.render(cx), "tab-prog");
-    assert.equal(progTab().style.w, 30 + 32, "6 in, the 16px icon, 2, the name, 8");
-    assert.equal(progTab().items.length, 2, "the icon's slot and the name: no end slot kept");
-    fire(progTab(), "on_hover", true, cx);
-    assert.ok(walk(find(progTab(), "tab-prog-close")).some(n => n.source === "mods/t3-tabs/icons/x.svg"), "hovered, the icon's slot is the ×");
-    fire(progTab(), "on_hover", false, cx);
-    fire(find(root, "peer-A"), "on_hover", true, cx);
-    assert.equal(find(view.render(cx), "crumb-menu").style.opacity, 1, "hovering the title shows it");
-    fire(find(view.render(cx), "peer-A"), "on_hover", false, cx);
-    // Its menu hangs 4 under the title, left edges together, as T3's title menu and the layout's other menus; not on the pointer.
-    const title = () => find(view.render(cx), "peer-A"), z = f.settings().zoom || 1;
-    f.overlays.length = 0;
-    fire(title(), "on_mouse_down:left", { bounds: { x: 300, y: 8, width: 120, height: 24 }, position: { x: 350, y: 20 } }, cx);
-    fire(title(), "on_click", {}, cx);
-    const opened = f.overlays.pop();
-    assert.deepEqual([opened.mod, opened.props.tab, plain(opened.at)], ["t3-menu", "agent", { x: 300, y: 32 + 4 * z }], "under the title, from its left edge");
-    assert.deepEqual(plain(opened.props.target), { address: "A" }, "the agent's own menu: which agent; t3-menu reads what it offers, as from its card");
-    // Pressed again while it's open: the press closed it (its close() stamps t3-menu.closed), so the click doesn't reopen it.
-    fire(title(), "on_mouse_down:left", { bounds: { x: 300, y: 8, width: 120, height: 24 }, position: { x: 350, y: 20 } }, cx);
-    f.state["t3-menu.closed"] = Date.now();
-    fire(title(), "on_click", {}, cx);
-    assert.equal(f.overlays.length, 0, "a second click closes it, as every popup's button");
-    // A right-click is the menu of what's under it, on the pointer: the space's, as in Spaces; an agent's pane's, as its header's.
-    fire(find(view.render(cx), "crumb-space"), "on_mouse_down:right", {}, cx);
-    fire(find(view.render(cx), "peer-A"), "on_mouse_down:right", {}, cx);
-    // The title's right-click is its click's menu, on the pointer, as T3's header.
-    assert.deepEqual(f.overlays.splice(0).map(o => [o.props.tab, o.props.target.id ?? o.props.target.address, o.at]), [["space", "s0", undefined], ["agent", "A", undefined]]);
-    // A name shown whole has no label, as a tab's (T3's title only repeats it); cut short, the tab's hover label holds it whole.
-    assert.equal(find(view.render(cx), "tip-over-peer-A"), null, "no tooltip repeating a name");
-    const crumbCard = (id) => find(view.render(cx), `details-${id}`)?.style.content;
-    const wait = () => [150, 34].forEach(ms => cx.timers.filter(t => t.ms === ms && !t.gone).forEach(t => { t.gone = true; t.fn(cx); }));
-    const hoverTitle = (on) => { fire(find(view.render(cx), "peer-A"), "on_hover", on, cx); wait(); };
-    fire(find(view.render(cx), "tab-area"), "on_size_change", { width: 1200 }, cx);
-    fire(find(view.render(cx), "text-measure-peer-A"), "on_size_change", { width: 80 }, cx);
-    fire(find(view.render(cx), "text-name-peer-A"), "on_size_change", { width: 80 }, cx);
-    hoverTitle(true);
-    assert.equal(crumbCard("peer-A"), undefined, "shown whole: no label");
-    hoverTitle(false);
-    fire(find(view.render(cx), "text-name-peer-A"), "on_size_change", { width: 40 }, cx);
-    hoverTitle(true);
-    assert.deepEqual([strings(crumbCard("peer-A")), crumbCard("peer-A").style.opacity], [["layout"], 1], "cut short: its whole name");
-    assert.deepEqual([find(view.render(cx), "details-peer-A").style.bottom, find(view.render(cx), "details-peer-A").style.left], [0, -9], "under it, its words where the name starts");
-    hoverTitle(false);
-    // Clicking the breadcrumb's space opens its menu below it with no ⌄ (brightening on hover/open without shifting `/`).
-    assert.equal(find(root, "crumb-space").style.accessibility_label, "project 0", "the space's label is its name");
-    assert.equal(find(find(root, "crumb-space"), "crumb-space-menu"), null, "the space crumb has no ⌄");
-    assert.equal(find(root, "crumb-space").style.text_color, f.theme().muted, "the space crumb rests muted");
-    fire(find(view.render(cx), "crumb-space"), "on_hover", true, cx);
-    assert.deepEqual([find(view.render(cx), "crumb-space").style.text_color, find(view.render(cx), "crumb-space").style.bg], [f.theme().foreground, undefined], "hovering the space brightens its text without a pill or moving /");
-    fire(find(view.render(cx), "crumb-space"), "on_hover", false, cx);
-    const spaceCrumb = () => find(view.render(cx), "crumb-space");
-    f.overlays.length = 0;
-    fire(spaceCrumb(), "on_mouse_down:left", { bounds: { x: 260, y: 8, width: 90, height: 24 }, position: { x: 290, y: 20 } }, cx);
-    fire(spaceCrumb(), "on_click", {}, cx);
-    const spaceOpened = f.overlays.pop();
-    assert.deepEqual([spaceOpened.mod, spaceOpened.props.tab, spaceOpened.width, plain(spaceOpened.at)], ["t3-menu", "space-switch", 280, { x: 260, y: 32 + 4 * z }], "space menu hangs under the space from its left edge");
-    assert.deepEqual(plain(spaceOpened.props.target), { id: "s0" });
-    assert.equal(find(view.render(cx), "crumb-space").style.text_color, f.theme().foreground, "the space stays bright while its menu is open");
-    // Pressed again while open: its close() stamps t3-menu.spaceClosed, so the click doesn't reopen it, while opening the title's menu still works.
-    fire(spaceCrumb(), "on_mouse_down:left", { bounds: { x: 260, y: 8, width: 90, height: 24 }, position: { x: 290, y: 20 } }, cx);
-    f.state["t3-menu.spaceClosed"] = Date.now();
-    fire(spaceCrumb(), "on_click", {}, cx);
-    assert.equal(f.overlays.length, 0, "a second click closes the space menu");
-    // Opening the title's menu right after the space menu closed isn't blocked by the space menu's close stamp.
-    delete f.state["t3-menu.closed"];
-    fire(title(), "on_mouse_down:left", { bounds: { x: 300, y: 8, width: 120, height: 24 }, position: { x: 350, y: 20 } }, cx);
-    fire(title(), "on_click", {}, cx);
-    assert.equal(f.overlays.pop().props.tab, "agent", "the title menu still opens after closing the space menu");
-    f.state["t3-menu.closed"] = Date.now();
-    // Keyboard click on the space crumb opens its menu with the first row lit.
-    fire(spaceCrumb(), "on_click", {}, cx);
-    assert.equal(f.overlays.pop().props.lit, 0, "keyboard open lights the first row");
-    f.state["t3-menu.spaceClosed"] = Date.now();
-    // Truncated space crumb shows its full name on hover at x=20 (past icon + gap) and hides while its menu is open.
-    fire(find(view.render(cx), "text-measure-crumb-space"), "on_size_change", { width: 80 }, cx);
-    fire(find(view.render(cx), "text-name-crumb-space"), "on_size_change", { width: 40 }, cx);
-    fire(spaceCrumb(), "on_hover", true, cx); wait();
-    assert.deepEqual([strings(crumbCard("crumb-space")), find(view.render(cx), "details-crumb-space").style.left], [["project 0"], 11], "cut space name shows full label past its icon");
-    fire(spaceCrumb(), "on_hover", false, cx); wait();
-    assert.equal(find(f.load("t3-tabs", { part: "end" }).render(cx), "tab-new"), null, "Inbox still has no + beside it");
+    assert.equal(find(root, "crumb"), null, "Inbox keeps the full tab strip");
+    fire(find(root, "tab-area"), "on_size_change", { width: 300 }, cx);
+    assert.equal(view.area, 300, "the strip uses the measured width");
+    assert.ok(find(root, "tab-mine") && find(root, "tab-prog"));
+    assert.ok(find(root, "tab-new"));
     root = at("mine", "p-C");
-    assert.deepEqual([Boolean(find(root, "peer-C")), find(root, "peer-A")], [true, null], "the other one focused: the title is it");
-    root = at("mine", "p-git");
-    assert.deepEqual([find(root, "peer-C").style.text_color, find(root, "peer-A")], [f.theme().muted, null], "a program beside them: the one last looked at stays, dim");
-    assert.equal(find(root, "crumb-menu"), null);
-    fire(find(root, "peer-C"), "on_click", {}, cx);
-    assert.deepEqual(taken().at(-1), ["agent.focus", { terminal: "C" }], "and leads back");
-    at("mine", "p-A");
-
-    // Zoomed: the panes that aren't the agents' are segments beside them; showing them all again is the pane header's zoom.
+    assert.ok(find(root, "tab-mine"), "switching agents keeps the shared tab");
     f.panes().find(p => p.pane === "p-A").zoomed = true;
     root = at("mine", "p-A");
-    assert.ok(find(root, "group-tools-mine"), "the tab's other panes");
-    assert.equal(find(root, "seg-p-C"), null, "not its agents: each has its card");
+    assert.ok(find(root, "group-mine") && find(root, "seg-p-C"), "Inbox shows all panes in a zoomed tab");
     fire(find(root, "seg-p-git"), "on_click", {}, cx);
     assert.deepEqual(taken(), [["pane.zoom", { pane: "p-git" }], ["pane.focus", { pane: "p-git" }]], "a segment moves the zoom there");
     assert.equal(find(root, "restore-p-A"), null, "no unzoom button in the bar");
-    // Shown alone, an agent's pane header leaves its name to the breadcrumb; in Lists it keeps it.
+    // The pane header shows the agent name in Lists only.
     const header = () => strings(f.load("t3-pane", { pane: "p-A" }).render(cx));
     assert.ok(!header().includes("layout"));
     f.slots["sidebar-lists"].active = "lists";
@@ -3031,56 +2943,17 @@ async function checkInbox() {
     assert.deepEqual(drawn("t3-agents", ["layout"]), { layout: 1 }, "Agents: where the sidebar is, for publishing and for the reveal");
   }
 
-  // Settings' Sidebar section: what the sidebar shows, Inbox or Lists, as ⌘⇧L switches it. Read from the layout each time, not
-  // kept in t3.settings, so the key, the palette and this row can't disagree.
-  {
-    const f = fixture(256), view = f.load("t3-chrome", { view: "settings" });
-    f.slots["sidebar-lists"] = { id: "sidebar-lists", active: "inbox" };
-    let root = view.render(cx);
-    assert.ok(find(root, "st-s-home") && find(root, "st-s-sidebar"), "Home and Sidebar in the nav");
-    assert.ok(find(root, "st-afterAway") && !find(root, "st-sidebarShows"), "Home's rows first");
-    fire(find(root, "st-s-sidebar"), "on_click", {}, cx);
-    root = view.render(cx);
-    assert.ok(!find(root, "st-afterAway"), "a section at a time");
-    assert.ok(strings(find(root, "st-sidebarShows")).includes("Inbox"), "the mode shown");
-    fire(find(find(root, "st-sidebarShows-popup"), "st-sidebarShows"), "on_click", {}, cx);
-    fire(find(find(view.render(cx), "st-sidebarShows-popup").style.content, "st-sidebarShows-lists"), "on_click", {}, cx);
-    assert.deepEqual(f.calls.pop(), ["layout.select", { stack: "sidebar-lists", child: "lists" }], "picking Lists shows Lists");
-    f.slots["sidebar-lists"].active = "lists";
-    assert.ok(strings(find(view.render(cx), "st-sidebarShows")).includes("Lists"), "what the layout has, read again");
-    // Its hint names the key the bindings give, which keys.json can change, in this platform's words; with none bound, none.
-    const scope = f.scopes.get("t3-chrome"), bound = scope.keys, about = () => strings(view.render(cx)).find(s => s.startsWith("The Inbox"));
-    assert.equal(about(), "The Inbox, or the Spaces and Agents lists.", "no key bound, none named");
-    scope.keys = () => [{ section: "layout:herdr-t3", keys: "cmd-alt-l", action: "t3-tabs.sidebar" }];
-    assert.equal(about(), `The Inbox, or the Spaces and Agents lists. ${scope.keyOf("t3-tabs.sidebar")} switches it too.`, "rebound, the hint follows");
-    scope.keys = bound;
-    fire(find(view.render(cx), "st-s-home"), "on_click", {}, cx);
-    assert.ok(find(view.render(cx), "st-afterAway"), "and back to Home");
-  }
-
-  // Settings offers as Home the mods whose mod.json says "home": true, the layout's page first as Default, then Terminal;
-  // a folder with no or a broken mod.json is passed over.
-  {
-    const f = fixture(256), view = f.load("t3-chrome", { view: "settings" }), scope = f.scopes.get("t3-chrome");
-    const files = { "t3-home": { title: "Home", home: true }, notes: { title: "Notes", home: true }, "t3-tabs": { title: "Tabs" }, broken: "{" };
-    scope.appHome = () => "/app";
-    scope.exec = async (cmd, args) => { assert.deepEqual(plain([cmd, args]), ["ls", ["/app/mods"]]); return { code: 0, stdout: [...Object.keys(files), "bare"].join("\n") + "\n" }; };
-    scope.readTextFile = async (file) => { const m = files[file.split("/").at(-2)]; return m === undefined ? null : typeof m === "string" ? m : JSON.stringify(m); };
-    await scope.findHomeMods(view, cx);
-    assert.deepEqual(plain(view.homeMods), [["t3-home", "Default"], [null, "Terminal"], ["notes", "Notes"]]);
-  }
-
   {
     const f = fixture(256), firstWatch = cx.watches.length, chrome = f.load("t3-chrome"), scope = f.scopes.get("t3-chrome"), jobs = [], writes = [];
     const run = { ...cx, spawn: fn => jobs.push(fn) };
     let zoom = 1.25;
     Object.assign(f.ui.root, { titlebar: "none", traffic_lights: [16, 12] });
-    f.state.layout = "focus"; // Husain's T3 layout's name
+    f.state.layout = "t3"; // Husain's T3 layout's name
     const original = JSON.stringify({ ...f.ui.root, theme: "mine", children: [{ id: "sidebar", size: { px: 300 } }] });
     scope.settings = () => ({ zoom });
     scope.appHome = () => "/fake-app";
     scope.exec = async () => assert.fail("the layout name comes from shared state without starting a subprocess");
-    scope.readTextFile = async file => { assert.equal(file, "/fake-app/layouts/focus.json"); return original; };
+    scope.readTextFile = async file => { assert.equal(file, "/fake-app/layouts/t3.json"); return original; };
     scope.writeTextFile = async (file, text, expected) => { writes.push({ file, text, expected }); };
     cx.watches.slice(firstWatch).find(t => t.ms === 250).fn(run);
     chrome.alignLayout(run);
@@ -3136,7 +3009,7 @@ async function checkInbox() {
     Object.assign(f.ui.root, { titlebar: "none", traffic_lights: [16, 14] });
     Object.assign(f.ui.window, { titlebar: "none" });
     f.slots.sidebar.min = 208;
-    f.state.layout = "focus"; // Husain's T3 layout's name
+    f.state.layout = "t3"; // Husain's T3 layout's name
     const original = `{\n  "titlebar": "none",\n  "traffic_lights": [16, 14],\n  "children": [\n    { "id": "sidebar", "children": [{ "id": "spaces", "min": 90 }],\n      "size": { "px": 256 },\n      "min": 208,\n      "max": 480 }\n  ]\n}\n`;
     let file = original;
     scope.settings = () => ({ zoom });

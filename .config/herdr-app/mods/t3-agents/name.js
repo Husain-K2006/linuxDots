@@ -1,5 +1,5 @@
 // What a terminal is on, one rule for Inbox cards, the agents list, tabs and pane headers:
-// its Pi session while Pi runs; for a lone top-level agent, a named tab before a telling title; when top-level agents share a tab,
+// the name someone gave its pane; its Pi session while Pi runs; for a lone top-level agent, a named tab before a telling title; when top-level agents share a tab,
 // each telling title before the named tab; else the program. Sub-agents never inherit a tab's name.
 // A terminal with no title of its own reports its address (t9) as one: that tells nothing.
 import { terminals, spaces, shared, agents } from "herdr";
@@ -45,6 +45,9 @@ export function namer({ terminals: all = terminals(), spaces: sp = spaces(), age
   const leads = new Map();
   for (const a of every) if (!sub(a.address)) leads.set(a.tab, (leads.get(a.tab) ?? 0) + 1);
   return (x) => {
+    // A name someone gave the pane beats all: an agent carries it as pane_name, a pane (which has `terminal`) as name.
+    const given = x.pane_name ?? ("terminal" in x ? x.name : null);
+    if (given) return given;
     // A mod pane goes by the title its mod gives it in shared("<mod>.titles"), keyed by its tab; else its folder name.
     if (x.mod) return shared(`${x.mod}.titles`)?.[x.tab] || x.title;
     const address = x.address ?? x.terminal;
@@ -61,6 +64,10 @@ export function namer({ terminals: all = terminals(), spaces: sp = spaces(), age
       && live !== folder && live !== (x.space_name ?? tab?.space);
     const tabName = x.status != null && tab?.named && !sub(address) && tab.name;
     const title = telling && live;
+    if (x.program?.key === "antigravity") {
+      const session = term.get(address)?.labels?.["antigravity.session"];
+      if (session) return session;
+    }
     return (x.program?.key === "pi" && term.get(address)?.labels?.["pi.session"])
       || (tabName && (leads.get(x.tab) ?? 0) < 2 ? tabName : (title || tabName))
       || x.program?.name || address || "shell";
