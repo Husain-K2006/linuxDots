@@ -20,7 +20,7 @@
         "figma-use-motion",
         "figma-use-slides"
       ],
-      "targets": ["claude", "gemini"]
+      "targets": []
     },
     {
       "repo": "heygen-com/hyperframes",
@@ -44,14 +44,14 @@
         "to-spec",
         "to-tickets"
       ],
-      "targets": ["claude", "gemini"]
+      "targets": []
     },
     {
       "repo": "theclaymethod/unslop",
       "skills": [
         "unslop"
       ],
-      "targets": ["claude", "gemini"]
+      "targets": []
     },
     {
       "repo": "vercel-labs/skills",

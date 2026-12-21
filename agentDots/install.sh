@@ -10,6 +10,7 @@ BACKUP_ROOT="$HOME/.local/state/agentDots-backups/$TIMESTAMP-$$"
 
 DRY_RUN=0
 LINK_ONLY=0
+SKILLS_ONLY=0
 SKIP_MCPS=0
 SKIP_PLUGINS=0
 DO_CLAUDE=1
@@ -24,6 +25,7 @@ Options:
   --agy-only       Only install and link Antigravity (~/.gemini) setup
   --claude-only    Only install and link Claude Code (~/.claude + ccstatusline) setup
   --codex-only     Only install and link Codex (~/.codex) setup
+  --skills-only    Refresh local skill copies and links without downloads or settings changes
   --link-only      Only link tracked configs/skills and render templates (offline)
   --skip-plugins   Skip installing upstream plugins (ponytail, superpowers)
   --skip-mcps      Skip MCP configuration for every tool
@@ -38,6 +40,7 @@ while [[ $# -gt 0 ]]; do
     --claude-only) DO_AGY=0; DO_CODEX=0 ;;
     --codex-only) DO_CLAUDE=0; DO_AGY=0 ;;
     --link-only) LINK_ONLY=1 ;;
+    --skills-only) SKILLS_ONLY=1; LINK_ONLY=1 ;;
     --skip-plugins) SKIP_PLUGINS=1 ;;
     --skip-mcps) SKIP_MCPS=1 ;;
     --dry-run) DRY_RUN=1 ;;
@@ -84,12 +87,6 @@ backup_path() {
   run_cmd mv "$target" "$backup"
 }
 
-same_target() {
-  local a="$1"
-  local b="$2"
-  python3 -c 'import os, sys; sys.exit(0 if os.path.realpath(sys.argv[1]) == os.path.realpath(sys.argv[2]) else 1)' "$a" "$b"
-}
-
 link_path() {
   local src="$1"
   local dst="$2"
@@ -99,8 +96,8 @@ link_path() {
     return 0
   fi
 
-  if [[ -L "$dst" ]] && same_target "$dst" "$src"; then
-    log "ok: $dst -> $(readlink "$dst")"
+  if [[ "$dst" -ef "$src" ]]; then
+    log "ok: $dst -> $src"
     return 0
   fi
 
@@ -226,9 +223,9 @@ for plugin in json.load(open(sys.argv[1]))["plugins"]:
 }
 
 # 1. Rules, settings, themes, statusline & MCP configs
-log "Linking rules, configs, theme, and statusline..."
+if (( ! SKILLS_ONLY )); then log "Linking rules, configs, theme, and statusline..."; fi
 
-if [[ "$DO_CODEX" -eq 1 ]]; then
+if (( DO_CODEX && ! SKILLS_ONLY )); then
   if [[ "${CODEX_HOME:-$HOME/.codex}" != "$HOME/.codex" ]]; then
     echo "Expected CODEX_HOME=$HOME/.codex. Check your Codex home before installing." >&2
     exit 1
@@ -248,7 +245,7 @@ if [[ "$DO_CODEX" -eq 1 ]]; then
   link_path "$SCRIPT_DIR/codex/themes/tokyonight.tmTheme" "$HOME/.codex/themes/tokyonight.tmTheme"
 fi
 
-if [[ "$DO_CLAUDE" -eq 1 ]]; then
+if (( DO_CLAUDE && ! SKILLS_ONLY )); then
   link_path "$SCRIPT_DIR/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
   link_path "$SCRIPT_DIR/claude/statusline.py" "$HOME/.claude/statusline.py"
   link_path "$SCRIPT_DIR/claude/themes/tokyonight.json" "$HOME/.claude/themes/tokyonight.json"
@@ -261,7 +258,7 @@ if [[ "$DO_CLAUDE" -eq 1 ]]; then
   fi
 fi
 
-if [[ "$DO_AGY" -eq 1 ]]; then
+if (( DO_AGY && ! SKILLS_ONLY )); then
   link_path "$SCRIPT_DIR/gemini/GEMINI.md" "$HOME/.gemini/GEMINI.md"
   if (( ! SKIP_MCPS )); then
     agy_mcp_args=("$BACKUP_ROOT")
@@ -272,20 +269,9 @@ if [[ "$DO_AGY" -eq 1 ]]; then
   render_json_template "$SCRIPT_DIR/gemini/cli-settings.json" "$HOME/.gemini/antigravity-cli/settings.json" "trustedWorkspaces"
 fi
 
-# 2. Link each custom skill separately to preserve unrelated installed skills.
-log "Linking custom skills..."
-
-for skill_dir in "$SCRIPT_DIR"/.agents/skills/*; do
-  [[ -f "$skill_dir/SKILL.md" ]] || continue
-  name="${skill_dir##*/}"
-  if (( DO_CLAUDE )); then link_path "$skill_dir" "$HOME/.claude/skills/$name"; fi
-  if (( DO_AGY )); then link_path "$skill_dir" "$HOME/.gemini/config/skills/$name"; fi
-  if (( DO_CODEX )); then link_path "$skill_dir" "$HOME/.codex/skills/$name"; fi
-done
-
-# 3. Upstream installs (skipped with --link-only)
+# 2. Upstream installs (skipped with --link-only)
 if [[ "$LINK_ONLY" -eq 0 ]]; then
-  # 3a. ccstatusline binary via bun (Claude only)
+  # 2a. ccstatusline binary via bun (Claude only)
   if [[ "$DO_CLAUDE" -eq 1 ]]; then
     if [[ ! -x "$HOME/.bun/bin/ccstatusline" ]]; then
       if command -v bun >/dev/null 2>&1; then
@@ -299,13 +285,10 @@ if [[ "$LINK_ONLY" -eq 0 ]]; then
     fi
   fi
 
-  # 3b. Upstream skills from manifest.json
+  # 2b. Upstream skills from manifest.json
   if command -v npx >/dev/null 2>&1; then
-    # Untargeted installs also link skills into other detected agents.
-    skill_args=(-g -y --symlink -a)
-    if (( DO_CODEX )); then skill_args+=(codex); fi
-    if (( DO_CLAUDE )); then skill_args+=(claude-code); fi
-    if (( DO_AGY )); then skill_args+=(antigravity); fi
+    # The Skills CLI's codex target writes only to ~/.agents/skills.
+    skill_args=(-g -y --symlink -a codex)
     while IFS=$'\t' read -r -u 3 -a source_args; do
       repo="${source_args[0]}"
       log "Installing upstream skill repo: $repo"
@@ -319,29 +302,11 @@ for entry in json.load(open(sys.argv[1]))["skillRepos"]:
     print("\t".join(args))
 ' "$MANIFEST")
 
-    # Link installed upstream skills from ~/.agents/skills into target dirs
-    while IFS=$'\t' read -r -u 3 skill_name target_key; do
-      [[ -n "$skill_name" ]] || continue
-      src="$HOME/.agents/skills/$skill_name"
-      case "$target_key" in
-        claude)       [[ "$DO_CLAUDE" -eq 1 ]] && link_path "$src" "$HOME/.claude/skills/$skill_name" ;;
-        gemini)       [[ "$DO_AGY" -eq 1 ]]    && link_path "$src" "$HOME/.gemini/config/skills/$skill_name" ;;
-        geminiCli)    [[ "$DO_AGY" -eq 1 ]]    && link_path "$src" "$HOME/.gemini/antigravity-cli/skills/$skill_name" ;;
-        geminiLegacy) [[ "$DO_AGY" -eq 1 ]]    && link_path "$src" "$HOME/.gemini/skills/$skill_name" ;;
-      esac
-    done 3< <(python3 -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-for r in d["skillRepos"]:
-    for s in r["skills"]:
-        for t in r["targets"]:
-            print(f"{s}\t{t}")
-' "$MANIFEST")
   else
     SKIPPED+=("upstream skills (npx not found)")
   fi
 
-  # 3c. Upstream plugins (installed directly from GitHub for each selected tool)
+  # 2c. Upstream plugins (installed directly from GitHub for each selected tool)
   if [[ "$SKIP_PLUGINS" -eq 0 ]]; then
     if [[ "$DO_CODEX" -eq 1 ]]; then
       if command -v codex >/dev/null 2>&1; then
@@ -376,7 +341,7 @@ for r in d["skillRepos"]:
     fi
   fi
 
-  # 3d. Claude global MCPs (Antigravity and Codex use their config files)
+  # 2d. Claude global MCPs (Antigravity and Codex use their config files)
   if [[ "$DO_CLAUDE" -eq 1 && "$SKIP_MCPS" -eq 0 ]]; then
     if command -v claude >/dev/null 2>&1; then
       while IFS=$'\t' read -r -u 3 name transport url; do
@@ -398,6 +363,60 @@ for r in d["skillRepos"]:
   fi
 fi
 
+# 3. Install local skills alongside downloads, then link from one location.
+shared="$HOME/.agents/skills"
+ensure_dir "$shared"
+for skill_dir in "$SCRIPT_DIR"/.agents/skills/*; do
+  [[ -f "$skill_dir/SKILL.md" ]] || continue
+  name="${skill_dir##*/}"
+  dst="$shared/$name"
+  if [[ -L "$dst" ]] || ! diff -qr "$skill_dir" "$dst" >/dev/null 2>&1; then
+    if [[ -e "$dst" || -L "$dst" ]]; then backup_path "$dst"; fi
+    log "install: $skill_dir -> $dst"
+    run_cmd cp -R "$skill_dir" "$dst"
+  fi
+  if (( DO_CODEX )); then link_path "$dst" "$HOME/.codex/skills/$name"; fi
+done
+
+if (( DO_AGY )); then
+  old="$HOME/.gemini/config/skills/shared"
+  if [[ -L "$old" && "$old" -ef "$shared" ]]; then backup_path "$old"; fi
+  link_path "$SCRIPT_DIR/gemini/skills.json" "$HOME/.gemini/config/skills.json"
+fi
+
+# Include local sources in the preview before their installed copies exist.
+if (( DO_CLAUDE || DO_AGY )); then
+  for src in "$shared"/* "$SCRIPT_DIR"/.agents/skills/*; do
+    [[ -f "$src/SKILL.md" ]] || continue
+    name="${src##*/}"
+    [[ "$src" == "$shared/$name" || ! -f "$shared/$name/SKILL.md" ]] || continue
+    if (( DO_CLAUDE )) && [[ "$name" != synced ]]; then
+      link_path "$shared/$name" "$HOME/.claude/skills/$name"
+    fi
+    if (( DO_AGY )); then link_path "$shared/$name" "$HOME/.gemini/config/skills/$name"; fi
+  done
+fi
+
+if (( DO_AGY )); then
+  # Keep compatibility paths used by Antigravity CLI and skill references.
+  while IFS=$'\t' read -r -u 3 skill_name target_key; do
+    [[ -n "$skill_name" ]] || continue
+    src="$shared/$skill_name"
+    [[ -f "$src/SKILL.md" ]] || continue
+    case "$target_key" in
+      geminiCli)    link_path "$src" "$HOME/.gemini/antigravity-cli/skills/$skill_name" ;;
+      geminiLegacy) link_path "$src" "$HOME/.gemini/skills/$skill_name" ;;
+    esac
+  done 3< <(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+for r in d["skillRepos"]:
+    for s in r["skills"]:
+        for t in r["targets"]:
+            print(f"{s}\t{t}")
+' "$MANIFEST")
+fi
+
 # 4. Summary
 echo ""
 if (( MCP_FAILURES )); then
@@ -411,6 +430,8 @@ if [[ -n "${SKIPPED[*]-}" ]]; then
     printf '  - %s\n' "$item"
   done
 fi
+
+if (( SKILLS_ONLY )); then exit 0; fi
 
 echo
 log "Manual post-install steps (kept out of git for privacy):"

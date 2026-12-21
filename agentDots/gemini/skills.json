@@ -1,0 +1,6 @@
+{
+  "entries": [
+    { "path": "~/.gemini/config/plugins/superpowers/skills" },
+    { "path": "~/.gemini/config/plugins/ponytail/skills" }
+  ]
+}

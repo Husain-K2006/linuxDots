@@ -35,12 +35,7 @@ class CodexInstall(unittest.TestCase):
 
     def test_upstream_targets(self):
         calls = self.home / "calls"
-        for flags, agents in [
-            (["--claude-only"], ["claude-code"]),
-            (["--agy-only"], ["antigravity"]),
-            (["--codex-only"], ["codex"]),
-            ([], ["codex", "claude-code", "antigravity"]),
-        ]:
+        for flags in (["--claude-only"], ["--agy-only"], ["--codex-only"], []):
             with self.subTest(flags=flags):
                 calls.write_text("")
                 self.install(*flags, "--skip-plugins", "--skip-mcps")
@@ -52,7 +47,7 @@ class CodexInstall(unittest.TestCase):
                 self.assertIn(["figma/mcp-server-guide"], sources)
                 for command in commands:
                     self.assertIn("--symlink", command)
-                    self.assertEqual(command[command.index("-a") + 1:], agents)
+                    self.assertEqual(command[command.index("-a") + 1:], ["codex"])
                 self.assertNotIn("claude mcp", calls.read_text())
 
     def test_claude_mcp_registration(self):
@@ -89,12 +84,63 @@ exit 1
             self.assertTrue((directory / "unrelated").is_dir())
             self.assertEqual({p.name for p in directory.iterdir() if p.is_symlink()}, skills)
             for name in skills:
-                self.assertEqual((directory / name).readlink(), source / name)
+                shared = self.home / ".agents/skills" / name
+                self.assertEqual((directory / name).readlink(), shared)
+                self.assertFalse(shared.is_symlink())
+                self.assertEqual((shared / "SKILL.md").read_bytes(), (source / name / "SKILL.md").read_bytes())
                 self.assertTrue((directory / name / "SKILL.md").is_file())
             refs = directory / "delegate/references"
             for guide in ("orchestration", "claude", "antigravity", "codex"):
                 self.assertTrue((refs / f"{guide}.md").is_file())
         self.assertNotIn("backup:", self.install("--link-only"))
+
+    def test_skill_migration(self):
+        shared = self.home / ".agents/skills"
+        claude = self.home / ".claude/skills"
+        claude.mkdir(parents=True)
+        (claude / "commit").symlink_to(ROOT / ".agents/skills/commit")
+        for name in ("commit", "extra", "synced"):
+            (shared / name).mkdir(parents=True)
+            (shared / name / "SKILL.md").write_text("previous")
+        (claude / "synced").mkdir()
+        self.install("--claude-only", "--link-only")
+        for name in ("commit", "extra"):
+            self.assertEqual((claude / name).readlink(), shared / name)
+        self.assertFalse((claude / "synced").is_symlink())
+        backups = self.home / ".local/state/agentDots-backups"
+        self.assertEqual(next(backups.glob("*/.agents/skills/commit/SKILL.md")).read_text(), "previous")
+        self.assertFalse(self.codex.exists())
+        self.assertFalse((self.home / ".gemini").exists())
+        self.assertNotIn("backup:", self.install("--claude-only", "--link-only"))
+
+    def test_skills_only(self):
+        shared = self.home / ".agents/skills"
+        (shared / "extra").mkdir(parents=True)
+        (shared / "extra/SKILL.md").write_text("extra")
+        config = self.home / ".gemini/config"
+        (config / "skills").mkdir(parents=True)
+        (config / "skills/shared").symlink_to(shared)
+        dirs = [self.home / ".claude/skills", config / "skills"]
+        for directory in dirs:
+            (directory / "local").mkdir(parents=True)
+            (directory / "local/SKILL.md").write_text("custom")
+            (directory.parent / "settings.json").write_text('{"local": true}')
+        self.install("--skills-only", "--dry-run")
+        self.assertTrue((config / "skills/shared").is_symlink())
+        self.install("--skills-only")
+        self.assertFalse((config / "skills/shared").is_symlink())
+        self.assertFalse((self.home / "calls").exists())
+        self.assertFalse(self.config.exists())
+        for directory in dirs:
+            self.assertFalse(directory.is_symlink())
+            self.assertEqual((directory / "extra").readlink(), shared / "extra")
+            self.assertEqual((directory / "local/SKILL.md").read_text(), "custom")
+            self.assertEqual((directory.parent / "settings.json").read_text(), '{"local": true}')
+        entries = json.loads((config / "skills.json").read_text())["entries"]
+        self.assertEqual({entry["path"] for entry in entries},
+                         {"~/.gemini/config/plugins/superpowers/skills",
+                          "~/.gemini/config/plugins/ponytail/skills"})
+        self.assertNotIn("backup:", self.install("--skills-only"))
 
     def test_isolation(self):
         self.install("--codex-only", "--dry-run")

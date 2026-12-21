@@ -25,6 +25,7 @@ Claude Code defaults to medium effort, including the Opus and Sonnet overrides. 
 | `--codex-only` | Only install Codex rules, settings, theme, skills, plugins, and MCPs |
 | `--agy-only` | Only link and install Antigravity (`~/.gemini`) configs, skills, plugins, and MCPs |
 | `--claude-only` | Only link and install Claude Code (`~/.claude`, `ccstatusline`) configs, skills, plugins, and MCPs |
+| `--skills-only` | Refresh custom skill copies, discovery and links from the existing shared store without downloads or settings changes. |
 | `--link-only` | Link local files, render templates and merge Codex settings offline. Render Antigravity’s MCP config locally. Skip downloads and Claude and Codex MCP registration. |
 | `--skip-plugins` | Skip installing upstream plugins (`ponytail`, `superpowers`) |
 | `--skip-mcps` | Leave MCP configuration untouched for all three tools |
@@ -52,6 +53,16 @@ Use Python 3.11+ for `tomllib` and a Codex CLI with `codex plugin add`. The inst
 - Codex reads upstream skills from `~/.agents/skills`. Use `$figma-router`, `$video` and `$delegate` for the shared workflows. The full install adds Ponytail and Superpowers from their marketplaces and fills missing MCP entries from the manifest. Restart Codex and run `codex mcp login figma` to authenticate.
 
 Run `python3 codex/test_install.py` for offline installer tests. They use temporary homes and stub the network commands.
+
+## Shared skill installation
+
+The installer downloads upstream skills into `~/.agents/skills` and copies the custom skills from this checkout into the same directory. The Skills CLI uses `-a codex` for that shared location even on Claude-only and Antigravity-only installs. Only the selected tools receive links. Native plugins stay under each tool’s plugin manager.
+
+Claude and Antigravity keep their local directories. Each shared skill gets its own link, except Claude’s reserved `synced` directory. Same-name local copies are backed up before replacement. Codex reads the shared directory directly. The installer also links custom skills at the paths used by each tool's instructions. After editing a custom skill, run `./install.sh --skills-only` to refresh its installed copy.
+
+## Antigravity skill discovery
+
+The discovery manifest `~/.gemini/config/skills.json` adds the Superpowers and Ponytail skill directories. T3 Code inherits it when preparing its Antigravity profile. These entries expose skills independently of plugin rules, hooks and enablement. Remove a plugin's entry if you want to hide its skills after disabling it.
 
 ## Manual handoffs
 
@@ -104,6 +115,7 @@ agentDots/
 │   ├── statusline.py           # -> ~/.claude/statusline.py
 │   └── themes/tokyonight.json  # -> ~/.claude/themes/tokyonight.json
 └── gemini/
+    ├── skills.json             # -> ~/.gemini/config/skills.json
     ├── GEMINI.md               # -> ~/.gemini/GEMINI.md
     ├── configure.py            # Generate ~/.gemini/config/mcp_config.json from manifest.json
     ├── cli-settings.json       # Rendered -> ~/.gemini/antigravity-cli/settings.json
@@ -115,10 +127,10 @@ agentDots/
 ## Maintenance rules for agents
 
 - **Edit the source here, not the target:** Modify files under `~/linuxDots/agentDots/` (and re-run `./install.sh --link-only` if you changed a `.tmpl` file or added a new skill folder).
-- **Custom skills** live in `agentDots/.agents/skills/<name>/SKILL.md`. The installer links each directory into `~/.claude/skills`, `~/.gemini/config/skills` and `~/.codex/skills` for the selected tools. Leave upstream skills in `~/.agents/skills`.
+- **Custom skills** live in `agentDots/.agents/skills/<name>/SKILL.md`. Edit the tracked source and refresh the installed copy with `./install.sh --skills-only`.
 - **Delegation** uses `delegate/references/orchestration.md` for shared rules. Keep model aliases, dispatch calls and workflow syntax in the matching `claude.md`, `antigravity.md` or `codex.md` beside it. Keep short tool-specific notes in the shared Figma and video skills.
 - **Upgrading older installs** requires relinking the old skill paths. Preview with `./install.sh --link-only --dry-run` and run `./install.sh --link-only` for the desired targets. This also refreshes local settings.
-- **Adding an upstream skill repo:** Add the repo and active skill list to `manifest.json` under `skillRepos`, then run `./install.sh`.
+- **Adding an upstream skill repo:** Add the repo and active skill list to `manifest.json` under `skillRepos`. Use `targets` for additional Antigravity compatibility paths, then run `./install.sh`.
 - **Adding a plugin:** Add `{name, repo, subdir, pluginId}` to `manifest.json` under `plugins`. Claude and Codex share the `name@marketplace` ID. Set `enableInClaude` to `true` to include the plugin and its GitHub marketplace in Claude’s rendered settings. Run `./install.sh`.
 - **Adding an MCP server:** Add `{name, transport, url}` to `manifest.json` under `mcps` with transport `http`, then run `./install.sh`.
 - **Adding a hook:** Edit `claude/settings.json.tmpl` using `__HOME__` instead of hardcoded home paths, then run `./install.sh --link-only`. Leave Herdr-managed hooks (`~/.gemini/config/hooks.json`, `herdr-agent-state.sh`, `bettr-*`) out of the repo; Herdr writes them when enabled.
