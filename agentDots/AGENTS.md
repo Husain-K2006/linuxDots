@@ -66,11 +66,11 @@ The discovery manifest `~/.gemini/config/skills.json` adds the Superpowers and P
 
 ## Manual handoffs
 
-Use `/handoff codex` in Claude or Antigravity, or `$handoff claude` in Codex. Choose `claude`, `codex` or `agy` and optionally describe what to focus on. The selected CLI must be installed and signed in on the same machine.
+Use `/handoff [focus]` in Claude or Antigravity, or `$handoff [focus]` in Codex.
 
-The shared skill writes a redacted Markdown checkpoint to a private temporary file. Herdr Core launches the receiver in the current directory with the source space label and no tab label, so it gets a separate tab when the space is visible. Outside a space, attach with `hc attach <address>`. The receiver survives the source session exiting. Check the receiver before retrying a failed launch. Remove the temporary checkpoint after the receiver has read it.
+The shared skill pauses edits, inspects the current repo state without committing or stashing, writes a redacted Markdown checkpoint to a private (`0600`) temporary file, and returns a copy-paste prompt for a fresh session (for example, a new T3 Code thread in Claude, Codex, or Antigravity). Remove the temporary checkpoint after the next session has read it.
 
-The installer excludes Matt Pocock’s two handoff skills from new downloads. On older installs, check for previously downloaded copies under `~/.agents/skills` if duplicate commands appear. Run `python3 tests/test_handoff.py` for offline handoff tests.
+The installer excludes Matt Pocock’s two handoff skills from new downloads. On older installs, check for previously downloaded copies under `~/.agents/skills` if duplicate commands appear.
 
 ## Installing via an agent
 
@@ -97,7 +97,7 @@ agentDots/
 │   ├── delegate/
 │   │   └── references/         # Shared orchestration and one dispatch guide per tool
 │   ├── figma-router/
-│   ├── handoff/               # Manual transfers through Herdr Core
+│   ├── handoff/               # Private checkpoint for continuing in another session
 │   ├── herdr/                 # Reads hc --skill and herdr-app --skill
 │   ├── investigate/
 │   ├── parallel-research/
