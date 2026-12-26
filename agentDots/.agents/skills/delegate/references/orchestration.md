@@ -6,6 +6,7 @@ Read this contract when coordinating work. Leaf workers follow their assignment 
 
 Check the session’s delegation permissions first. Read only the matching guide before dispatch, including when a review, research or investigation skill links here directly.
 
+- [T3 Code](t3-code.md) — use whenever T3 Code orchestration tools (`delegate_task`, `orchestrator_capabilities`) are present in the session, instead of the standalone harness guides below.
 - [Claude Code](claude.md)
 - [Antigravity](antigravity.md)
 - [Codex](codex.md)
@@ -38,17 +39,13 @@ Share a concise reconnaissance summary so each child does not map the whole syst
 
 Wait using the exposed event or completion mechanism while no local work remains. Collect all assigned results before claiming completion. Use follow-ups to clarify an existing assignment rather than launching a duplicate.
 
-## Model routing
+## Model selection
 
-Honor explicit user choices within session limits. Use the active tool’s guide to map these tasks to available models or effort levels.
+Inherit the parent’s provider, model, and effort by default across every harness. Never auto-route or downgrade children to weaker models. Set a different provider, model, or effort only when the user explicitly asks for it, within session limits.
 
-- **Discovery** covers file searches, mapping, bounded extraction and simple documentation lookups.
-- **Analysis** covers architecture review, bug discovery, routine consolidation, focused fixes, documentation research and straightforward comparisons.
-- **Verification and complex work** covers checking substantive findings, incident diagnosis, conflicting evidence, difficult tradeoffs and changes across subsystems. Reassess a local fix if its scope grows. Judge complexity by coupling and reasoning demands.
+For reviews, inherit the parent model for both discovery and verification unless the user asks otherwise. Group related candidates by root cause. Give each verifier a neutral question, source, requirements and raw evidence. Check reachability, impact, supporting and contrary evidence, and confidence. Keep verification read-only. Skip it when there are no substantive candidates. Reject unsupported findings or state the uncertainty.
 
-For reviews, use the analysis tier for discovery and the verification tier for substantive candidates when the tool allows selection. Group related candidates by root cause. Give each verifier a neutral question, source, requirements and raw evidence. Check reachability, impact, supporting and contrary evidence, and confidence. Keep verification read-only. Skip it when there are no substantive candidates. Reject unsupported findings or state the uncertainty.
-
-Before dispatch, briefly explain each distinct model or effort choice. Summarize the choices and reasons by assignment at completion. Label inherited models accurately. For direct execution report the current model if known and state that no child was selected.
+Before dispatch, briefly note any explicit model or effort override. Summarize model choices by assignment at completion, labeling inherited models accurately. For direct execution report the current model if known and state that no child was selected.
 
 ## Workflow mode
 

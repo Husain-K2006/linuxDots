@@ -1,6 +1,6 @@
 # Antigravity dispatch
 
-Pass a tier as `Model` in `invoke_subagent` or `model` in workflow calls. Use `flash_lite` for discovery, `flash` for analysis and `pro` for verification and complex work. The default `inherit` uses the coordinator’s model. Never pass a raw model ID.
+Inherit the coordinator’s model by default: omit `Model` (or pass `Model: "inherit"`) in `invoke_subagent`, and omit `model` in workflow calls. Override only when the user explicitly names a model; never auto-downgrade to weaker models.
 
 - Read-only codebase search, file inspection, and web search → `invoke_subagent` with `TypeName: "research"` (read-only sandbox with `read_file` and `search_web`; no shell network access). Implementation, shell-based verification, and MCP tool calls → `TypeName: "self"` (or `define_subagent` when a custom read-only/write tool mix is needed).
 - Give every subagent a distinct, descriptive `Role` (2–5 words).
@@ -14,6 +14,6 @@ Use `run_workflow` instead of manual `invoke_subagent` waves when the user asks 
 
 - Load the built-in `run-workflow` skill before writing the script.
 - Group stages with `phase(name)`. Use `parallel(items, fn)` for concurrent fan-out and `pipeline(items, fn)` for ordered per-item stages. Note that `parallel` cancels remaining tasks if one fails, so validate inputs and guard optional steps.
-- Apply Model routing through `agent(..., model=...)`, set `type_name="research"` for read-only workers or `"self"` for write/verification/MCP workers, set `workspace="share"` or `"branch"` for parallel edits, set a descriptive `role`, and always pass a JSON `schema` (workflow agents must return via `finish`).
+- Omit `model` in `agent(...)` unless the user explicitly requested a different model, set `type_name="research"` for read-only workers or `"self"` for write/verification/MCP workers, set `workspace="share"` or `"branch"` for parallel edits, set a descriptive `role`, and always pass a JSON `schema` (workflow agents must return via `finish`).
 - Log any skipped or dropped coverage with `log()`.
 - For deep web research stages, fan out focused `agent(..., type_name="research", ...)` calls with `search_web` (or `type_name="self"` with `context7` for library docs), folding related web questions into a structured question set first.

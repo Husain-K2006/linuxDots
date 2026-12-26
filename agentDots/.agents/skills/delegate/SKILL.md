@@ -7,12 +7,12 @@ description: Use when a task needs a delegation decision or coordination of boun
 
 Decide whether delegation earns its cost, then complete the original task. A single-agent result is valid.
 
-Read [orchestration.md](references/orchestration.md) for dispatch, scaling, model routing, and fallback rules.
+Read [orchestration.md](references/orchestration.md) for dispatch, scaling, model selection, and fallback rules.
 
 ## Workflow
 
 1. Establish the requested outcome, constraints, available tools, and smallest useful workstreams. Compare expected parallelism, context isolation, independent reasoning, and cost against coordination and integration overhead.
-2. Choose direct execution when the task is narrow, tightly coupled, or already supported by sufficient evidence. Otherwise select a strategy below and apply the active tool’s model rules.
+2. Choose direct execution when the task is narrow, tightly coupled, or already supported by sufficient evidence. Otherwise select a strategy below and apply the active tool’s dispatch guide.
 3. Dispatch only bounded work with distinct ownership. Continue useful coordinator work while children run; consolidate their evidence and resolve material conflicts.
 4. Integrate authorized changes or conclusions and perform the verification needed for the original request. Delegation does not transfer responsibility for completion.
 

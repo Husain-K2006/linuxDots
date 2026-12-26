@@ -43,7 +43,7 @@ class CodexInstall(unittest.TestCase):
                             if "npx -y skills add " in line]
                 self.assertTrue(commands)
                 sources = [command[4:command.index("-g")] for command in commands]
-                self.assertIn(["mattpocock/skills", "--exclude", "handoff", "claude-handoff"], sources)
+                self.assertIn(["mattpocock/skills", "--exclude", "handoff", "claude-handoff", "retro"], sources)
                 self.assertIn(["figma/mcp-server-guide"], sources)
                 for command in commands:
                     self.assertIn("--symlink", command)

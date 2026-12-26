@@ -5,7 +5,7 @@ description: Use when a complex bug or unexpected behavior needs evidence-based 
 
 # Investigate
 
-Diagnose before changing production code. Read [orchestration.md](../delegate/references/orchestration.md) for hypothesis assignments, scaling, model routing, and fallback. Read the target/scope and verification sections of [review-contract.md](../architecture-review/references/review-contract.md); review priority formatting is optional for a diagnosis.
+Diagnose before changing production code. Read [orchestration.md](../delegate/references/orchestration.md) for hypothesis assignments, scaling, model selection, and fallback. Read the target/scope and verification sections of [review-contract.md](../architecture-review/references/review-contract.md); review priority formatting is optional for a diagnosis.
 
 - Claude and Antigravity — `/investigate scope=module path=services/payments intermittent duplicate charges`, `/investigate scope=diff base=main integration test failure`.
 - Codex — `$investigate scope=diff base=main integration test failure`.

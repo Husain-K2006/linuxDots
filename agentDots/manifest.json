@@ -34,7 +34,7 @@
     },
     {
       "repo": "mattpocock/skills",
-      "exclude": ["handoff", "claude-handoff"],
+      "exclude": ["handoff", "claude-handoff", "retro"],
       "skills": [
         "domain-modeling",
         "grill-me",

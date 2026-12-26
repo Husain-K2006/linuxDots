@@ -5,7 +5,7 @@ description: Use when research contains independent codebase, documentation, com
 
 # Parallel research
 
-Read [orchestration.md](../delegate/references/orchestration.md) for dispatch, scaling, model routing, and serial fallback. Keep research read-only unless the user authorizes a specific additional action.
+Read [orchestration.md](../delegate/references/orchestration.md) for dispatch, scaling, model selection, and serial fallback. Keep research read-only unless the user authorizes a specific additional action.
 
 ## Workflow
 

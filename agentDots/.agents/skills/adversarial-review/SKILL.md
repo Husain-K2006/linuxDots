@@ -5,7 +5,7 @@ description: Use when independently challenging code for real bugs, security vul
 
 # Adversarial review
 
-Finding real bugs is the primary objective. Read `../architecture-review/references/review-contract.md` for targets, reconnaissance, read-only verification, and finding standards. Read `../delegate/references/orchestration.md` for adaptive assignments, model routing, and fallback. Reuse the target and map when composed by `review`.
+Finding real bugs is the primary objective. Read `../architecture-review/references/review-contract.md` for targets, reconnaissance, read-only verification, and finding standards. Read `../delegate/references/orchestration.md` for adaptive assignments, model selection, and fallback. Reuse the target and map when composed by `review`.
 
 - Claude and Antigravity — `/adversarial-review scope=diff base=main`, `/adversarial-review scope=module path=packages/auth`, `/adversarial-review scope=repo`.
 - Codex — `$adversarial-review scope=diff base=main`.

@@ -5,7 +5,7 @@ description: Use when reviewing architectural impact, subsystem design, or repos
 
 # Architecture review
 
-Read `references/review-contract.md` for scope, reconnaissance, read-only verification, severity, and findings. Read `../delegate/references/orchestration.md` for adaptive assignments, model routing, and fallback. Reuse an established target and reconnaissance summary when composed by `review`.
+Read `references/review-contract.md` for scope, reconnaissance, read-only verification, severity, and findings. Read `../delegate/references/orchestration.md` for adaptive assignments, model selection, and fallback. Reuse an established target and reconnaissance summary when composed by `review`.
 
 - Claude and Antigravity — `/architecture-review scope=diff base=main`, `/architecture-review scope=module path=apps/api`, `/architecture-review scope=repo`.
 - Codex — `$architecture-review scope=module path=apps/api`.
