@@ -16,6 +16,7 @@ SKIP_PLUGINS=0
 DO_CLAUDE=1
 DO_AGY=1
 DO_CODEX=1
+EXTRA_CLAUDE_DIRS=()
 
 usage() {
   cat <<'EOF'
@@ -24,6 +25,7 @@ Usage: ./install.sh [options]
 Options:
   --agy-only       Only install and link Antigravity (~/.gemini) setup
   --claude-only    Only install and link Claude Code (~/.claude + ccstatusline) setup
+  --claude-dir DIR Additional Claude config directory to sync (repeatable; T3 Claude dirs are auto-discovered)
   --codex-only     Only install and link Codex (~/.codex) setup
   --skills-only    Refresh local skill copies and links without downloads or settings changes
   --link-only      Only link tracked configs/skills and render templates (offline)
@@ -38,6 +40,14 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --agy-only) DO_CLAUDE=0; DO_CODEX=0 ;;
     --claude-only) DO_AGY=0; DO_CODEX=0 ;;
+    --claude-dir)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "Error: --claude-dir requires a path." >&2
+        exit 2
+      fi
+      EXTRA_CLAUDE_DIRS+=("$2")
+      shift
+      ;;
     --codex-only) DO_CLAUDE=0; DO_AGY=0 ;;
     --link-only) LINK_ONLY=1 ;;
     --skills-only) SKILLS_ONLY=1; LINK_ONLY=1 ;;
@@ -57,6 +67,55 @@ fi
 
 SKIPPED=()
 MCP_FAILURES=0
+
+CLAUDE_DIRS=()
+if (( DO_CLAUDE )); then
+  while IFS= read -r dir; do
+    [[ -n "$dir" ]] && CLAUDE_DIRS+=("$dir")
+  done < <(python3 - "$HOME" ${EXTRA_CLAUDE_DIRS[@]+"${EXTRA_CLAUDE_DIRS[@]}"} <<'PY'
+import json, os, sys
+
+home = os.path.normpath(sys.argv[1])
+explicit = sys.argv[2:]
+primary = os.path.join(home, ".claude")
+
+dirs = [primary]
+seen = {primary}
+
+def add(raw, require_existing):
+    if not raw:
+        return
+    expanded = os.path.normpath(os.path.expanduser(raw))
+    if expanded in seen:
+        return
+    if require_existing and not os.path.isdir(expanded):
+        return
+    seen.add(expanded)
+    dirs.append(expanded)
+
+t3_settings = os.path.join(home, ".t3", "userdata", "settings.json")
+if os.path.isfile(t3_settings):
+    try:
+        data = json.load(open(t3_settings, encoding="utf-8"))
+        instances = data.get("providerInstances") or {}
+        if isinstance(instances, dict):
+            for inst in instances.values():
+                if not isinstance(inst, dict) or inst.get("driver") != "claudeAgent":
+                    continue
+                cfg = inst.get("config") or {}
+                if isinstance(cfg, dict):
+                    add(cfg.get("homePath"), require_existing=True)
+    except Exception:
+        pass
+
+for raw in explicit:
+    add(raw, require_existing=False)
+
+for d in dirs:
+    print(d)
+PY
+  )
+fi
 
 log() { printf '[agentDots] %s\n' "$*"; }
 
@@ -246,10 +305,16 @@ if (( DO_CODEX && ! SKILLS_ONLY )); then
 fi
 
 if (( DO_CLAUDE && ! SKILLS_ONLY )); then
-  link_path "$SCRIPT_DIR/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
-  link_path "$SCRIPT_DIR/claude/statusline.py" "$HOME/.claude/statusline.py"
-  link_path "$SCRIPT_DIR/claude/themes/tokyonight.json" "$HOME/.claude/themes/tokyonight.json"
-  render_json_template "$SCRIPT_DIR/claude/settings.json.tmpl" "$HOME/.claude/settings.json" "autoMode"
+  for claude_dir in "${CLAUDE_DIRS[@]}"; do
+    link_path "$SCRIPT_DIR/claude/CLAUDE.md" "$claude_dir/CLAUDE.md"
+    link_path "$SCRIPT_DIR/claude/statusline.py" "$claude_dir/statusline.py"
+    link_path "$SCRIPT_DIR/claude/themes/tokyonight.json" "$claude_dir/themes/tokyonight.json"
+    if [[ "$claude_dir" == "$HOME/.claude" ]]; then
+      render_json_template "$SCRIPT_DIR/claude/settings.json.tmpl" "$claude_dir/settings.json" "autoMode"
+    else
+      link_path "$HOME/.claude/settings.json" "$claude_dir/settings.json"
+    fi
+  done
 
   # Ensure ccstatusline config from parent linuxDots repo is linked if present
   CCSTATUS_SRC="$(cd "$SCRIPT_DIR/.." && pwd)/.config/ccstatusline"
@@ -318,12 +383,19 @@ for entry in json.load(open(sys.argv[1]))["skillRepos"]:
 
     if [[ "$DO_CLAUDE" -eq 1 ]]; then
       if command -v claude >/dev/null 2>&1; then
-        while IFS=$'\t' read -r -u 3 repo plugin_id; do
-          [[ -n "$repo" ]] || continue
-          log "Installing Claude plugin: $plugin_id ($repo)"
-          run_cmd claude plugin marketplace add "$repo" </dev/null || true
-          run_cmd claude plugin install "$plugin_id" </dev/null || SKIPPED+=("Claude plugin $plugin_id (install failed)")
-        done 3< <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join("\t".join((p["repo"], p["pluginId"])) for p in d["plugins"]))' "$MANIFEST")
+        for claude_dir in "${CLAUDE_DIRS[@]}"; do
+          while IFS=$'\t' read -r -u 3 repo plugin_id; do
+            [[ -n "$repo" ]] || continue
+            log "Installing Claude plugin ($claude_dir): $plugin_id ($repo)"
+            if [[ "$claude_dir" == "$HOME/.claude" ]]; then
+              run_cmd claude plugin marketplace add "$repo" </dev/null || true
+              run_cmd claude plugin install "$plugin_id" </dev/null || SKIPPED+=("Claude plugin $plugin_id in $claude_dir (install failed)")
+            else
+              run_cmd env CLAUDE_CONFIG_DIR="$claude_dir" claude plugin marketplace add "$repo" </dev/null || true
+              run_cmd env CLAUDE_CONFIG_DIR="$claude_dir" claude plugin install "$plugin_id" </dev/null || SKIPPED+=("Claude plugin $plugin_id in $claude_dir (install failed)")
+            fi
+          done 3< <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join("\t".join((p["repo"], p["pluginId"])) for p in d["plugins"]))' "$MANIFEST")
+        done
       else
         SKIPPED+=("Claude plugins (claude CLI not found)")
       fi
@@ -391,7 +463,9 @@ if (( DO_CLAUDE || DO_AGY )); then
     name="${src##*/}"
     [[ "$src" == "$shared/$name" || ! -f "$shared/$name/SKILL.md" ]] || continue
     if (( DO_CLAUDE )) && [[ "$name" != synced ]]; then
-      link_path "$shared/$name" "$HOME/.claude/skills/$name"
+      for claude_dir in "${CLAUDE_DIRS[@]}"; do
+        link_path "$shared/$name" "$claude_dir/skills/$name"
+      done
     fi
     if (( DO_AGY )); then link_path "$shared/$name" "$HOME/.gemini/config/skills/$name"; fi
   done
