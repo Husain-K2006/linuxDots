@@ -416,19 +416,25 @@ for entry in json.load(open(sys.argv[1]))["skillRepos"]:
   # 2d. Claude global MCPs (Antigravity and Codex use their config files)
   if [[ "$DO_CLAUDE" -eq 1 && "$SKIP_MCPS" -eq 0 ]]; then
     if command -v claude >/dev/null 2>&1; then
-      while IFS=$'\t' read -r -u 3 name transport url; do
-        [[ -n "$name" ]] || continue
-        log "Registering Claude MCP: $name ($url)"
-        if output=$(run_cmd claude mcp add -s user -t "$transport" "$name" "$url" </dev/null 2>&1); then
-          printf '%s\n' "$output"
-        elif [[ "$output" == "MCP server $name already exists in user config" ]]; then
-          log "Keeping existing Claude MCP: $name"
-        else
-          printf 'Claude MCP registration failed for %s: %s\n' "$name" "$output" >&2
-          SKIPPED+=("Claude MCP $name (registration failed)")
-          MCP_FAILURES=$((MCP_FAILURES + 1))
-        fi
-      done 3< <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join("\t".join((m["name"], m["transport"], m["url"])) for m in d["mcps"]))' "$MANIFEST")
+      for claude_dir in "${CLAUDE_DIRS[@]}"; do
+        while IFS=$'\t' read -r -u 3 name transport url; do
+          [[ -n "$name" ]] || continue
+          log "Registering Claude MCP ($claude_dir): $name ($url)"
+          mcp_cmd=(claude mcp add -s user -t "$transport" "$name" "$url")
+          if [[ "$claude_dir" != "$HOME/.claude" ]]; then
+            mcp_cmd=(env CLAUDE_CONFIG_DIR="$claude_dir" "${mcp_cmd[@]}")
+          fi
+          if output=$(run_cmd "${mcp_cmd[@]}" </dev/null 2>&1); then
+            printf '%s\n' "$output"
+          elif [[ "$output" == "MCP server $name already exists in user config" ]]; then
+            log "Keeping existing Claude MCP ($claude_dir): $name"
+          else
+            printf 'Claude MCP registration failed for %s in %s: %s\n' "$name" "$claude_dir" "$output" >&2
+            SKIPPED+=("Claude MCP $name in $claude_dir (registration failed)")
+            MCP_FAILURES=$((MCP_FAILURES + 1))
+          fi
+        done 3< <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join("\t".join((m["name"], m["transport"], m["url"])) for m in d["mcps"]))' "$MANIFEST")
+      done
     else
       SKIPPED+=("Claude MCP registration (claude CLI not found)")
     fi
